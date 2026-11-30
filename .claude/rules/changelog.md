@@ -1,3 +1,63 @@
+## 2026-11-30 (scheduled watch) — DSH 0.2.3-alpha.3 released (first feature release on the line); adapted + released as dsh-login 0.3.21
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran 2026-11-30T04:00:00.003Z / 12:00 +0800).
+- Detection (2026-11-30, all channels agree a new alpha exists):
+  - Git: `git fetch --all --tags --prune`; newest tag **`dsh-v0.2.3-alpha.3`** → **`841f76d3c5`**
+    (release merge of PR #9462, commit `2026-11-28 19:40:37 +0800`); previous newest
+    `dsh-v0.2.3-alpha.2` → `4b399c39a6`. **1150 commits** between the tags.
+  - npm (no-cache packument): `@deepseek-ai/dsh` `alpha` = **0.2.3-alpha.3**, published
+    **`2026-11-28T12:35:25.749Z`**; `latest` = `next` = **0.2.2-rc.5** unchanged. Engines unchanged
+    (`^24.22.3 || >=26.13.1`). `@islibaodong/dsh-login` `latest` = **0.3.20** (0.3.21 not yet).
+  - GitHub releases API (`deepseek-ai/deepseek-harness`): **`dsh-v0.2.3-alpha.3`** prerelease,
+    published `2026-11-28T12:36:49Z`.
+  - dsh-login repo: `master` at `a765350` (docs watch commit), up to date with `origin/master`,
+    **working tree dirty with an unfinished 2026-11-29 alpha.3 adaptation** (package.json 0.3.21,
+    src/api-filter.ts + src/capabilities.ts, fixture 299, spec 149/149/1, rebuilt dist) — that run
+    never wrote docs, committed, tagged or published.
+- What alpha.3 is: a **feature release**, not a re-pin — Office native preview (16 `officePreview`),
+  experimental read-aloud/TTS (5 `readAloud`), IM messaging, voice input, plugins **connectors** tab
+  (4 `connectors`), review/forge writes (`forgePanel.review*`, `hostReadiness`, `localWrite`,
+  `setAutoMerge`), `frameForwarding` (2), `liveshareShares.reconnect`, `subagents.selectModelByUser`;
+  vendor bump to **cordis 4.2.0-alpha.2 / schemastery 3.20.0-alpha.2 / loader 1.2.0-alpha.2**
+  (`d26338f662`, `dd5516e9b6`); client loads `ui-slots`/`ui-primitives`/`ui-dockkit` as
+  **immediately dynamic plugins** (`#9451`). No non-owner access-layer change: gateway +
+  remote-access diff is 11 files / **+52 −14**, refactor + tests only.
+- Wire surface **264 → 299** (+35 / −0), re-cut to **149 user / 149 admin / 1 host-internal**:
+  - admin: `officePreview` 16 (documentId handles not peer-bound upstream → cross-user read risk),
+    `readAloud` 5 (host TTS credentials/quota), `connectors` 4 (instance MCP registry; also new
+    admin two-segment domain), `frameForwarding` 2, `liveshareShares.reconnect` 1,
+    `forgePanel.hostReadiness` / `reviewActivity` / `reviewComment` / `reviewSetAutoMerge` 4;
+  - user: `forgePanel.localWrite` / `forgePanel.setAutoMerge` (session-scoped) and
+    `subagents.selectModelByUser` 1 (caller's own child Session).
+  `tests/fixtures/wire-surface.json` rebuilt at `dshVersion 0.2.3-alpha.3`; independent dump from
+  worktree `E:\code\deepseek-harness-wt-023a1` at the tag (48 built typert d.ts) = **299 == 299**,
+  `added []` `removed []`.
+- Verification on the **real npm alpha.3** runtime (Node 24.22.3, scratch `DSH_HOME`, port 52136):
+  `npm install` 0.2.3-alpha.3 in-repo (371 packages changed, cordis 4.2.0-alpha.2,
+  schemastery 3.20.0-alpha.2); `vitest run` **24 files / 315 tests green** (5.87 s); build host
+  `dist/index.js` 134,408 B, `dist/client.js` **byte-identical** (51,830 B); anonymous `/` →
+  **302 `/login`**, `/login` **200**, anonymous `/api` **401**, `/?token=bogus` **401**; owner
+  **298 methods / 52 domains / 17 uiPlugins** vs alice **149 / 31 / 1**, alice `403` on
+  `/api/auth/admin/users`; boot graph `release=0.2.3-alpha.3` rev `9a3390c1a6ca`, 88 entries /
+  3 batches, login entry `rev=e8fa8b4203fa` injecting settings + locale (`immediately: true`),
+  bundle **200** (51,909 B). UI gate applied to the live graph preserves shape and hides a
+  synthetic admin id (core + login entries kept).
+- Multi-user / RBAC: **still no native multi-user**. Narrow grep over `packages apps` at
+  `841f76d3c5` = **exactly 2 informational hits** (`packages/api/remote-access/README.md:2`, NSIS
+  `initMultiUser`); `PrincipalMap` **owner only** (`packages/typert/protocol/src/types.ts:455`); only
+  production augmentation is Liveshare `share-viewer`
+  (`packages/experimental/liveshare/src/host/viewer-principal.ts:17`). The generic non-owner
+  `remoteAccess` seam (`registerPolicy`/`decide`/`snapshotFor`, owner bypass, per-Peer
+  `__DSH_REMOTE_ACCESS__` snapshot) is unchanged by alpha.3; dsh-login users remain **owner Peers**,
+  so upstream `whenAccess` cannot separate them. Whole-UI role gating stays **feasible in-plugin and
+  already shipped** (`uiRoleGate`, package-level deny-list on the served boot graph, presentation-only,
+  `/api` allow-list is the real boundary); verified on the new immediate-dynamic graph. Evaluation
+  refreshed in [`docs/role-based-ui-gating.md`](docs/role-based-ui-gating.md) §5 (2026-11-30 entry).
+- Released as **0.3.21**: package.json bump + classifier + fixture + spec, `docs/adapt-dsh-0.2.3-alpha.3.md`,
+  README + README.zh status/table, changelog; suite 315, wire 299 (149/149/1), live npm alpha.3 boot
+  verified; tag `v0.3.21`, GitHub release, npm publish.
+
+
 ## 2026-11-27 (scheduled watch) — fourth consecutive watch without a new DSH release (alpha.2 still newest); 0.3.20 stays current; local checkout/runtime now on the alpha.2 tag; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran 2026-11-27T04:00:00.010Z / 12:00 +0800).

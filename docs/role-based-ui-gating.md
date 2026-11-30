@@ -353,3 +353,29 @@ Verdict (feasible in-plugin, ≈1–2 days) and §4 condition (a) unchanged: eve
 arrives as an owner Peer (upstream RBAC authorizes non-owner Peers only), so the implementation
 path remains one shared role policy feeding the boot-graph filter, the `clientModules.graphFor`
 wrapper and the wire allow-list.
+
+### 2026-11-30 — re-checked at DSH 0.2.3-alpha.3 (first feature release after alpha.2)
+
+Alpha.3 shipped (`dsh-v0.2.3-alpha.3` → `841f76d3c5`, npm `alpha` published
+2026-11-28T12:35:25.749Z; 1150 commits). It is a feature release (Office preview, read-aloud,
+connectors, IM, voice input; vendor bump to cordis 4.2.0-alpha.2 / schemastery 3.20.0-alpha.2 /
+loader 1.2.0-alpha.2), so the table was re-verified **on the new tag**, including the first
+client-module change since the gate shipped:
+
+| Claim in §2 | Re-verified evidence at the alpha.3 tag (`841f76d3c5`) |
+|---|---|
+| Page gate is a per-request transform | `webserver/index-inject` still emits `(table, peer)` and `webserver.renderIndex(html, peer)` is still the wrapper dsh-login uses; the `__DSH_BOOT__` global row is unchanged. Live alpha.3 boot (npm runtime, port 52136): `/` → **302** `/login`, `/login` **200**, anonymous `/api/auth/capabilities` **401**; `applyUiGate` on the real alpha.3 alice page preserves `rev`/`release`/88 entries/3 batches, and removing a synthetic `@linxin666` id from the graph hides it while core + login entries survive |
+| No upstream role model to reuse | `PrincipalMap` still declares **owner only** (`packages/typert/protocol/src/types.ts:455`); same narrow grep over `packages apps` = **2 informational hits** (`packages/api/remote-access/README.md:2`, NSIS `initMultiUser`). The only production augmentation is Liveshare `share-viewer` (`packages/experimental/liveshare/src/host/viewer-principal.ts:17`). The `remoteAccess` seam (`registerPolicy`/`decide`/`snapshotFor`, owner bypass, `__DSH_REMOTE_ACCESS__` snapshot) is **unchanged**: `git diff alpha.2..alpha.3 -- packages/api/gateway packages/api/remote-access` = 11 files / **+52 −14**, refactor + tests |
+| Wire classifier is bucketed | **149 / 149 / 1 of 299** (`src/api-filter.ts`, fixture `dshVersion 0.2.3-alpha.3`); live `enumerateWireSurface('E:/code/deepseek-harness-wt-023a1')` = **299 == 299**, `added []` `removed []`. New namespaces: `officePreview` 16 + `readAloud` 5 + `connectors` 4 + `frameForwarding` 2 + `liveshareShares.reconnect` 1 admin, `forgePanel` 6 split, `subagents.selectModelByUser` 1 user |
+
+New risk checked: alpha.3 loads `ui-slots` / `ui-primitives` / `ui-dockkit` as **immediately
+dynamic client plugins** (`#9451`), so the served graph can now carry immediate bundles beyond
+the login seam. The gate operates on entry **ids**, not on a fixed roster, so it still holds —
+proven on the live graph. Caveat recorded for §4: the scratch verification profile installs only
+base + web-app + login, so owner and alice graphs are identical there; filtering was exercised by
+the composition/unit suite plus the synthetic-id run, not by hiding a real admin bundle.
+
+Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 days, presentation-only,
+with the `/api` allow-list as the real boundary. Graduating to **upstream resource-level** policy
+would require minting a non-owner principal kind, which the connection layer fixes at Peer
+creation — an upstream change, not a config one.

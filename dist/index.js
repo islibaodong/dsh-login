@@ -629,7 +629,7 @@ function buildClearCookieHeader() {
 }
 
 // src/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.2.3-alpha.2";
+var WIRE_SURFACE_DSH_VERSION = "0.2.3-alpha.3";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `modelCatalog` replaced
@@ -685,8 +685,12 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "goals.resume",
   // ── subagents: the caller's own agent subtree ─────────────────────────────
   // 0.2.2-rc.2 renames `interruptByParent` → `interruptByUser` (the human
-  // interrupting their own tree; same session scope).
+  // interrupting their own tree; same session scope). 0.2.3-alpha.3 adds
+  // `selectModelByUser`, which sets the model of a child Session
+  // (`childSessionId`) inside the caller's own agent subtree — the same
+  // resource `subagents.prompt` already addresses.
   "subagents.interruptByUser",
+  "subagents.selectModelByUser",
   "subagents.prompt",
   // ── agentTeams: the caller's own root session's Team mode ─────────────────
   // 0.2.2-rc.2 adds the single-method namespace: toggling Team tools for the
@@ -722,7 +726,12 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // so they are classified admin-only below. The four alpha.1 additions kept
   // here (`changesLens`, `extensions`, `revisit`, `worktreeBases`) are
   // Session-scoped reads like their neighbours. `forgePanel.branches` was
-  // retired upstream in this release.
+  // retired upstream in this release. 0.2.3-alpha.3 adds two Session-scoped
+  // writers: `localWrite` (writes a file inside the Session's own checkout
+  // with stale/replaced-path guards) and `setAutoMerge` (auto-merge of the
+  // change request the Session is bound to, rejected server-side for a CR the
+  // Session does not own). The review writes and `hostReadiness` stay
+  // admin-only below.
   "forgePanel.cancelWorktree",
   "forgePanel.changeRequestChecks",
   "forgePanel.changeRequestCommits",
@@ -741,6 +750,7 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "forgePanel.localCommits",
   "forgePanel.localDiff",
   "forgePanel.localText",
+  "forgePanel.localWrite",
   "forgePanel.markReady",
   "forgePanel.merge",
   "forgePanel.refresh",
@@ -751,6 +761,7 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "forgePanel.rerunChecks",
   "forgePanel.reviewerCandidates",
   "forgePanel.revisit",
+  "forgePanel.setAutoMerge",
   "forgePanel.setFileViewed",
   "forgePanel.stopCreation",
   "forgePanel.submitReview",
@@ -982,6 +993,7 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "liveshareShares.identity",
   "liveshareShares.list",
   "liveshareShares.relay",
+  "liveshareShares.reconnect",
   "liveshareShares.setCapabilities",
   "liveshareShares.setRelay",
   "liveshareShares.stop",
@@ -1020,6 +1032,60 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "forgePanel.reviewThreads",
   "forgePanel.reviewUpdateBranch",
   "forgePanel.reviewViewed",
+  // 0.2.3-alpha.3 extends the same controller: `reviewActivity` reads a pull
+  // request's activity, `reviewComment` posts a comment, `reviewSetAutoMerge`
+  // toggles auto-merge — all by repository URL through the host's
+  // credentials. `hostReadiness` reports the sign-in state of the operator's
+  // configured forge hosts (no Session resource): credential state.
+  "forgePanel.hostReadiness",
+  "forgePanel.reviewActivity",
+  "forgePanel.reviewComment",
+  "forgePanel.reviewSetAutoMerge",
+  // ── connectors: the instance-wide custom MCP server registry (alpha.3) ───
+  // `saveServer`/`removeServer`/`setServerEnabled` write the Host's custom
+  // connector list and `watchServers` streams it. MCP servers run on the Host
+  // for every Session, so the registry is operator configuration — the same
+  // boundary as `mcpManager.*`.
+  "connectors.removeServer",
+  "connectors.saveServer",
+  "connectors.setServerEnabled",
+  "connectors.watchServers",
+  // ── officePreview + frameForwarding: native document preview (alpha.3) ───
+  // `officePreview.open` does resolve a Session-scoped workspace file, but the
+  // returned `documentId` is an opaque Host handle later calls do NOT bind to
+  // the calling peer upstream: `events` streams every open document's events
+  // (making other users' ids learnable) and `paint`/`pagePreview`/`selection`/
+  // `values` would then read another user's file. Until upstream scopes the
+  // handle per peer this surface stays admin-side; `frameForwarding.*`
+  // forwards Desktop shared-texture frames keyed by host-wide receiver ids and
+  // travels with it.
+  "officePreview.availability",
+  "officePreview.command",
+  "officePreview.events",
+  "officePreview.info",
+  "officePreview.input",
+  "officePreview.open",
+  "officePreview.pagePreview",
+  "officePreview.paint",
+  "officePreview.part",
+  "officePreview.presentation",
+  "officePreview.reconnect",
+  "officePreview.release",
+  "officePreview.retain",
+  "officePreview.selection",
+  "officePreview.values",
+  "officePreview.viewport",
+  "frameForwarding.events",
+  "frameForwarding.viewport",
+  // ── readAloud: Host TTS synthesis (alpha.3) ─────────────────────────────
+  // `plan`/`synthesize` cut a finalized assistant message into segments, but
+  // the audio is synthesized by the Host's configured TTS provider and billed
+  // to the operator; upstream declares the whole namespace owner-only.
+  "readAloud.configure",
+  "readAloud.follow",
+  "readAloud.plan",
+  "readAloud.sample",
+  "readAloud.synthesize",
   // ── connectorAccounts: host connector credentials (0.2.3-alpha.1) ────────
   // Start/cancel/watch the sign-in flows of the host's configured connectors
   // (code host, cloud storage, …); the tokens belong to the instance, not to a

@@ -68,6 +68,9 @@ export const ADMIN_ONLY_TWO_SEGMENT_DOMAINS: ReadonlySet<string> = new Set([
   // index list its installs resolve against (mirrors remote-guard's
   // ADMIN_ONLY_NAMESPACES 'pluginMarket').
   'pluginMarket',
+  // DSH 0.2.3-alpha.3: the Connectors tab's custom MCP server registry is
+  // instance configuration (every Session's agent can reach the server).
+  'connectors',
 ])
 
 /**

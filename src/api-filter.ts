@@ -30,7 +30,28 @@
  * merge any pull request), `permissionPresets.set` (the per-session approval
  * policy write behind the picker) and four session-scoped forge panel reads
  * (`changesLens`, `extensions`, `revisit`, `worktreeBases`). They
- * are a **total, disjoint classification** of that surface:
+ * are a **total, disjoint classification** of that surface.
+ *
+ * 0.2.3-alpha.3 keeps every alpha.1 spelling and adds 35 methods (no
+ * removals): 299 total. Four are admin-side connector-server writes
+ * (`connectors.saveServer|removeServer|setServerEnabled|watchServers`,
+ * the instance-wide custom-MCP registry behind the Connectors tab), three
+ * belong to the global URL-addressed forge review controller
+ * (`reviewActivity`, `reviewComment`, `reviewSetAutoMerge`) and
+ * `forgePanel.hostReadiness` reads the operator's forge sign-in state.
+ * `officePreview.*` (16) and `frameForwarding.*` (2) bring native document
+ * preview: unlike the session-scoped `officeKit.*` reads, their
+ * `documentId` handle is *not* bound to the calling peer upstream (`events`
+ * even streams every open document's events), so a non-admin could observe
+ * or drive another user's preview; they stay admin until upstream scopes
+ * them per peer. `readAloud.*` (5) synthesizes speech with the host's own
+ * TTS provider (billed to the operator; upstream declares the surface
+ * owner-only), and `liveshareShares.reconnect` continues the relay family.
+ * The three user additions are session-scoped: `forgePanel.localWrite`
+ * (writes inside the Session's own checkout), `forgePanel.setAutoMerge`
+ * (auto-merge of the Session's bound change request) and
+ * `subagents.selectModelByUser` (the model of a child Session in the
+ * caller's own agent tree).
  *
  *   - {@link USER_ALLOWED}        – per-user, session/agent-scoped features.
  *   - {@link ADMIN_ONLY_METHODS}  – host configuration, credentials, plugin
@@ -50,7 +71,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.2.3-alpha.2'
+export const WIRE_SURFACE_DSH_VERSION = '0.2.3-alpha.3'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -96,8 +117,11 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   'goals.pause', 'goals.resume',
   // ── subagents: the caller's own agent subtree ─────────────────────────────
   // 0.2.2-rc.2 renames `interruptByParent` → `interruptByUser` (the human
-  // interrupting their own tree; same session scope).
-  'subagents.interruptByUser', 'subagents.prompt',
+  // interrupting their own tree; same session scope). 0.2.3-alpha.3 adds
+  // `selectModelByUser`, which sets the model of a child Session
+  // (`childSessionId`) inside the caller's own agent subtree — the same
+  // resource `subagents.prompt` already addresses.
+  'subagents.interruptByUser', 'subagents.selectModelByUser', 'subagents.prompt',
   // ── agentTeams: the caller's own root session's Team mode ─────────────────
   // 0.2.2-rc.2 adds the single-method namespace: toggling Team tools for the
   // root Session (`agentId: SessionId`, resolved and ownership-checked like
@@ -132,7 +156,12 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // so they are classified admin-only below. The four alpha.1 additions kept
   // here (`changesLens`, `extensions`, `revisit`, `worktreeBases`) are
   // Session-scoped reads like their neighbours. `forgePanel.branches` was
-  // retired upstream in this release.
+  // retired upstream in this release. 0.2.3-alpha.3 adds two Session-scoped
+  // writers: `localWrite` (writes a file inside the Session's own checkout
+  // with stale/replaced-path guards) and `setAutoMerge` (auto-merge of the
+  // change request the Session is bound to, rejected server-side for a CR the
+  // Session does not own). The review writes and `hostReadiness` stay
+  // admin-only below.
   'forgePanel.cancelWorktree',
   'forgePanel.changeRequestChecks', 'forgePanel.changeRequestCommits',
   'forgePanel.changeRequestDiff', 'forgePanel.changeRequestReview',
@@ -142,11 +171,13 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   'forgePanel.continueInProject', 'forgePanel.diffBases',
   'forgePanel.dismiss', 'forgePanel.extensions', 'forgePanel.follow',
   'forgePanel.localCommits', 'forgePanel.localDiff', 'forgePanel.localText',
+  'forgePanel.localWrite',
   'forgePanel.markReady', 'forgePanel.merge', 'forgePanel.refresh',
   'forgePanel.requestReviews', 'forgePanel.requestWorktree',
   'forgePanel.restoreWorktree', 'forgePanel.retryWorktree',
   'forgePanel.rerunChecks', 'forgePanel.reviewerCandidates',
-  'forgePanel.revisit', 'forgePanel.setFileViewed', 'forgePanel.stopCreation',
+  'forgePanel.revisit', 'forgePanel.setAutoMerge', 'forgePanel.setFileViewed',
+  'forgePanel.stopCreation',
   'forgePanel.submitReview', 'forgePanel.track',
   'forgePanel.updateBranch', 'forgePanel.worktreeBases', 'forgePanel.worktreeCleanup',
   // ── llm: the provider/model catalogs the picker renders ───────────────────
@@ -323,7 +354,7 @@ export const ADMIN_ONLY_METHODS: ReadonlySet<string> = new Set([
   // per-share ownership checks dsh-login does not model yet.
   'liveshareShares.addSessions', 'liveshareShares.audit', 'liveshareShares.capabilities',
   'liveshareShares.create', 'liveshareShares.identity',
-  'liveshareShares.list', 'liveshareShares.relay',
+  'liveshareShares.list', 'liveshareShares.relay', 'liveshareShares.reconnect',
   'liveshareShares.setCapabilities', 'liveshareShares.setRelay',
   'liveshareShares.stop', 'liveshareShares.testPublish',
   'liveshareShares.testRelay', 'liveshareShares.updatePermissions',
@@ -348,6 +379,42 @@ export const ADMIN_ONLY_METHODS: ReadonlySet<string> = new Set([
   'forgePanel.reviewSubmit', 'forgePanel.reviewText',
   'forgePanel.reviewThreadWrite', 'forgePanel.reviewThreads',
   'forgePanel.reviewUpdateBranch', 'forgePanel.reviewViewed',
+  // 0.2.3-alpha.3 extends the same controller: `reviewActivity` reads a pull
+  // request's activity, `reviewComment` posts a comment, `reviewSetAutoMerge`
+  // toggles auto-merge — all by repository URL through the host's
+  // credentials. `hostReadiness` reports the sign-in state of the operator's
+  // configured forge hosts (no Session resource): credential state.
+  'forgePanel.hostReadiness', 'forgePanel.reviewActivity',
+  'forgePanel.reviewComment', 'forgePanel.reviewSetAutoMerge',
+  // ── connectors: the instance-wide custom MCP server registry (alpha.3) ───
+  // `saveServer`/`removeServer`/`setServerEnabled` write the Host's custom
+  // connector list and `watchServers` streams it. MCP servers run on the Host
+  // for every Session, so the registry is operator configuration — the same
+  // boundary as `mcpManager.*`.
+  'connectors.removeServer', 'connectors.saveServer',
+  'connectors.setServerEnabled', 'connectors.watchServers',
+  // ── officePreview + frameForwarding: native document preview (alpha.3) ───
+  // `officePreview.open` does resolve a Session-scoped workspace file, but the
+  // returned `documentId` is an opaque Host handle later calls do NOT bind to
+  // the calling peer upstream: `events` streams every open document's events
+  // (making other users' ids learnable) and `paint`/`pagePreview`/`selection`/
+  // `values` would then read another user's file. Until upstream scopes the
+  // handle per peer this surface stays admin-side; `frameForwarding.*`
+  // forwards Desktop shared-texture frames keyed by host-wide receiver ids and
+  // travels with it.
+  'officePreview.availability', 'officePreview.command', 'officePreview.events',
+  'officePreview.info', 'officePreview.input', 'officePreview.open',
+  'officePreview.pagePreview', 'officePreview.paint', 'officePreview.part',
+  'officePreview.presentation', 'officePreview.reconnect',
+  'officePreview.release', 'officePreview.retain', 'officePreview.selection',
+  'officePreview.values', 'officePreview.viewport',
+  'frameForwarding.events', 'frameForwarding.viewport',
+  // ── readAloud: Host TTS synthesis (alpha.3) ─────────────────────────────
+  // `plan`/`synthesize` cut a finalized assistant message into segments, but
+  // the audio is synthesized by the Host's configured TTS provider and billed
+  // to the operator; upstream declares the whole namespace owner-only.
+  'readAloud.configure', 'readAloud.follow', 'readAloud.plan',
+  'readAloud.sample', 'readAloud.synthesize',
   // ── connectorAccounts: host connector credentials (0.2.3-alpha.1) ────────
   // Start/cancel/watch the sign-in flows of the host's configured connectors
   // (code host, cloud storage, …); the tokens belong to the instance, not to a
