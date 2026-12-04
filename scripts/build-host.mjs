@@ -5,7 +5,7 @@
 // (`src/connection.client.ts`) were removed; the native `connection` row owns
 // /api. Only `src/index.ts` (the Cordis plugin) is bundled to `dist/index.js`.
 // package.json `main` = `dist/index.js`.
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -36,4 +36,14 @@ for (const [entry, output] of entries) {
     legalComments: 'none',
     logLevel: 'info',
   })
+}
+
+// Normalize the sourcemap's embedded sourcesContent to LF so the committed
+// artifact is byte-identical whether it was built from a CRLF (Windows)
+// checkout or an LF one (CI). Only the line terminators inside the embedded
+// sources differ; esbuild's mappings do not depend on them.
+for (const [, output] of entries) {
+  const mapPath = resolve(repoRoot, `${output}.map`)
+  const text = await readFile(mapPath, 'utf8')
+  await writeFile(mapPath, text.split('\\r\\n').join('\\n'))
 }

@@ -24,6 +24,12 @@
 `.claude/rules/modules.md` 新增 api-bridge-auth / raw-routes / bridge-list-filter 条目并标注
 `connection.ts` 章节已过时。版本号 0.3.22，已发布到 npm（README 两版同步更新）。
 
+- **CI 修正（同日补丁，不改版本）**：`dist/index.js.map` 的 `sourcesContent` 内嵌构建机行尾——Windows
+  CRLF 工作区产出 `\r\n` 转义，Linux CI 以 LF 检出后重建的 map 与提交版不同，`git diff --exit-code -- dist/`
+  因此在每次推送（含纯文档提交）都失败。`scripts/build-host.mjs` 构建后把 map 里的 `\r\n` 转义归一为
+  `\n`；已分别用 CRLF 仓库与 LF 副本（`.lfcheck` + node_modules junction）构建，`dist/index.js` 与
+  `dist/index.js.map` 的 SHA-256 完全一致。
+
 ## 2026-12-04 (scheduled watch) — no new DSH release after 0.2.3-alpha.3; issue #13 fix released as 0.3.22 (25/325); wire 299 re-verified; no new adaptation
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-04T04:00:00.002Z` / `12:00:00 +0800`).
