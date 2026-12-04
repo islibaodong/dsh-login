@@ -28,6 +28,15 @@
  *    transport-failure splash. With quiet denials off, the denial is a plain
  *    403 like the old physical takeover. This restores the old takeover's
  *    `isUserAllowed` enforcement (f0336e7) at the new seam.
+ * 2b. Raw route authorization — a POST whose pathname is a registered raw
+ *    route (see raw-routes.ts) is not a wire method: it carries raw bytes, has
+ *    no rpcId, and its upstream handler does not check ownership. A listed
+ *    route is admitted only when the resource it names (the `sessionId` query
+ *    parameter for `uploadFileBinary`) belongs to the caller; an absent
+ *    sessionId or a foreign one is denied before the bytes reach the service.
+ *    Denials are identifiable JSON (`code: 'forbidden'` / `'invalid-arguments'`)
+ *    rather than the plain `text/plain` 403, because the raw client only parses
+ *    bodies and a text body cannot carry an error the GUI could show.
  * 3. Default-workspace provisioning — the first admitted request of a
  *    non-admin user triggers the provisioner (fire-and-forget, best-effort).
  * 4. Ownership observation — an admitted non-admin POST to
@@ -52,12 +61,17 @@
  *   and event frames are not filtered per user yet.
  * - Plugin-exact `/api/...` routes a third-party plugin registers directly on
  *   the webServer bypass the bridge (the 2026-08-28 boundary note).
+ * - Raw GET routes (`/api/file`, plugin detail files, session-log exports)
+ *   are not owner-checked: the wall enforces identity on POSTs only, so a GET
+ *   rule would be inert. Their authorization model needs its own audit — see
+ *   the closing note in raw-routes.ts.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extractSessionToken } from './auth.ts'
 import type { SessionStore } from './session.ts'
 import type { OwnershipIndex } from './ownership.ts'
 import { USER_ALLOWED, isKnownWireMethod } from './api-filter.ts'
+import { matchRawRoute } from './raw-routes.ts'
 import {
   FILTER_METHODS,
   RECORD_METHODS,
@@ -148,6 +162,23 @@ export function createApiBridgeAuth(deps: ApiBridgeAuthDeps): ApiBridgeAuthListe
   }
 
   /**
+   * Deny a raw-route request with the JSON failure shape that route's own
+   * client parses (`{ ok: false, error: { code, message, details } }`, see
+   * `parseUploadResult` in @deepseek-ai/dsh-client-file-upload). Raw clients
+   * only inspect status + JSON, so a text body would be unreadable; the status
+   * keeps the denial visible on the wire. Not routed through `quietDenials`:
+   * that switch chooses the RPC envelope shape, and a raw request has no rpcId.
+   */
+  const denyRaw = (response: ServerResponse, status: 400 | 403, code: string, message: string): void => {
+    const body = JSON.stringify({ ok: false, error: { code, message, details: {} } })
+    response.writeHead(status, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': String(Buffer.byteLength(body)),
+    })
+    response.end(body)
+  }
+
+  /**
    * Quiet denial: the wall owns the rejected request (the bridge never runs),
    * so it can consume the body to recover the caller's rpcId and answer with
    * a valid `server-response` envelope — the same shape a composed Remote
@@ -206,6 +237,22 @@ export function createApiBridgeAuth(deps: ApiBridgeAuthDeps): ApiBridgeAuthListe
 
     if (deps.provisioner !== undefined) {
       void deps.provisioner.ensure(user).catch(() => { /* best-effort */ })
+    }
+
+    // Raw (non-RPC) routes first: their pathname is a constant, not a wire
+    // method, so the allow-list below cannot classify them — and their
+    // upstream handler accepts any sessionId, so ownership is enforced here.
+    const raw = matchRawRoute(request.url, request.method)
+    if (raw !== undefined) {
+      if (raw.sessionId === undefined) {
+        denyRaw(response, 400, 'invalid-arguments', 'sessionId is required')
+        return
+      }
+      if (deps.ownership.lookup(raw.sessionId) !== user.username) {
+        denyRaw(response, 403, 'forbidden', 'session not owned by this user')
+        return
+      }
+      return next()
     }
 
     const endpoint = endpointFromUrl(request.url)

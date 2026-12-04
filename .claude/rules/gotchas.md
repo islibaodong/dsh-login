@@ -204,6 +204,21 @@
   authenticates nobody (it only namespaces `${password}_USERS`).
 - `tests/runner.mjs` / `integration-runner.mjs` predate multi-user; the
   `.spec.ts` files are canonical.
+- **Some browser traffic never becomes an RPC method (issue #13, 2026-12-03):**
+  the GUI file-upload client streams every non-`Uint8Array` payload straight to
+  `POST /api/session/uploadFileBinary?sessionId=…` (`application/octet-stream`)
+  through the Connection **fetch registry**, not the Remote wire — so the wall
+  sees a raw WebRoute, not a `client-request` envelope. Such paths have no
+  `namespace.method` name, cannot live in `USER_ALLOWED` (wire-surface parity),
+  and produce a plain 403 (no `rpcId`) when denied. They need the separate
+  `src/raw-routes.ts` table + ownership gate. The upstream handler accepts ANY
+  `sessionId` (`resolveAgent`), so allow-listing without an ownership check is a
+  cross-user write. GET raw routes (`/api/file`, detail-file, log exports) are
+  still not ownership-gated.
+- A JSDoc comment that writes `*/` inside its prose (e.g. a glob-ish
+  `/api/plugin-*/detail-file`) **closes the comment early** and produces a
+  cascade of bogus esbuild errors at the next lines; also esbuild rejects a
+  comment placed between `=` and a union-type member (`Expected ";" but found`).
 
 ## Levers / Opportunities
 - **Whole-UI role gating is implementable in-plugin (verified 2026-10-02, not

@@ -2008,6 +2008,31 @@ function createWebIdentity(ctx, store) {
   return { peerForSession, authenticate, register, disposeAll };
 }
 
+// src/raw-routes.ts
+var RAW_ROUTES = [
+  {
+    method: "POST",
+    path: "/api/session/uploadFileBinary",
+    ownership: "sessionId-query"
+  }
+];
+function matchRawRoute(url, method) {
+  if (url === void 0 || method === void 0) return void 0;
+  let parsed;
+  try {
+    parsed = new URL(url, "http://dsh-login.invalid/");
+  } catch {
+    return void 0;
+  }
+  const rule = RAW_ROUTES.find((candidate) => candidate.method === method.toUpperCase() && candidate.path === parsed.pathname);
+  if (rule === void 0) return void 0;
+  const rawSessionId = rule.ownership === "sessionId-query" ? parsed.searchParams.get("sessionId") : null;
+  return {
+    rule,
+    sessionId: rawSessionId === null || rawSessionId === "" ? void 0 : rawSessionId
+  };
+}
+
 // src/api-bridge-auth.ts
 var DENY_BODY_LIMIT_BYTES = 1 << 20;
 function endpointFromUrl(url) {
@@ -2020,6 +2045,14 @@ function createApiBridgeAuth(deps) {
   const deny403 = (response) => {
     response.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     response.end("forbidden");
+  };
+  const denyRaw = (response, status, code, message) => {
+    const body = JSON.stringify({ ok: false, error: { code, message, details: {} } });
+    response.writeHead(status, {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": String(Buffer.byteLength(body))
+    });
+    response.end(body);
   };
   const denyQuiet = async (request, response) => {
     const rpcId = await readRequestRpcId(request);
@@ -2064,6 +2097,18 @@ function createApiBridgeAuth(deps) {
     if (deps.provisioner !== void 0) {
       void deps.provisioner.ensure(user).catch(() => {
       });
+    }
+    const raw = matchRawRoute(request.url, request.method);
+    if (raw !== void 0) {
+      if (raw.sessionId === void 0) {
+        denyRaw(response, 400, "invalid-arguments", "sessionId is required");
+        return;
+      }
+      if (deps.ownership.lookup(raw.sessionId) !== user.username) {
+        denyRaw(response, 403, "forbidden", "session not owned by this user");
+        return;
+      }
+      return next();
     }
     const endpoint = endpointFromUrl(request.url);
     if (endpoint === void 0) return next();

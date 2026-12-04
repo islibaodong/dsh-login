@@ -433,3 +433,25 @@ Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 
 with the `/api` allow-list as the real boundary. No release and no upstream change since 12-02, so the
 conclusion stands: every dsh-login user still arrives as an **owner Peer**, and upstream RBAC still
 authorizes non-owner Peers only.
+
+### 2026-12-04 — re-checked at DSH 0.2.3-alpha.3 (no newer release; fourth watch after the 11-30 adaptation)
+
+No release after alpha.3: tag `dsh-v0.2.3-alpha.3` → `841f76d3c5` is still the `origin/master` tip
+(0 commits past the tag, `git ls-remote` authoritative), npm `alpha` = 0.2.3-alpha.3
+(`latest`/`next` = 0.2.2-rc.5). At check time dsh-login **0.3.21** was the published latest and its
+`master` was `75d124b`; the tree also carried the finished issue #13 fix, released as **0.3.22** in
+this run. That release is a pure `/api`-wall change (a raw-route ownership gate for the browser's
+`POST /api/session/uploadFileBinary`; see `docs/issue-13-upload-403.md`) — the index-inject gate,
+`uiRoleGate`, the `ADMIN_ONLY_UI_PLUGINS` list and the `__DSH_BOOT__` filter are untouched. The 11-30
+table carries over unchanged:
+
+| Claim in §2 | Re-verified evidence at the alpha.3 tag (`841f76d3c5`) |
+|---|---|
+| Page gate is a per-request transform | `webserver/index-inject` still emits `(table, peer)` and `webserver.renderIndex(html, peer)` is still the wrapper dsh-login uses; the `__DSH_BOOT__` global row is unchanged. The running dev GUI at **127.0.0.1:3080** (DSH 0.2.3-alpha.2 tree) still proves the wall live: `/` → **302**, `/login` **200**, anonymous `/api/auth/capabilities` and `/api/auth/me` **401**. |
+| No upstream role model to reuse | `PrincipalMap` still declares **owner only** (`packages/typert/protocol/src/types.ts:455`, entry at `:457`); narrow grep `multi.?user\|multiuser\|role.?based\|\bRBAC\b` (case-insensitive) over `packages apps` = **2 informational hits** (`packages/api/remote-access/README.md:2`, NSIS `initMultiUser` at `apps/desktop/scripts/windows-directory-installer.mjs:109`). The only production augmentation is LiveShare `share-viewer` (`packages/experimental/liveshare/src/host/viewer-principal.ts:19`). |
+| Wire classifier is bucketed | **149 / 149 / 1 of 299** (`src/api-filter.ts`, fixture `dshVersion 0.2.3-alpha.3`), pinned against the alpha.3 worktree `E:\code\deepseek-harness-wt-023a1` by `tests/wire-surface.spec.ts` (green in today's 25/325 run; no method added or removed by 0.3.22). |
+
+Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 days, presentation-only,
+with the `/api` allow-list as the real boundary. 0.3.22 hardens that boundary (owned-session check on
+one raw upload route) without changing the role model, so the conclusion stands: every dsh-login user
+still arrives as an **owner Peer**, and upstream RBAC still authorizes non-owner Peers only.

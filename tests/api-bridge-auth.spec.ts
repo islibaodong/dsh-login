@@ -188,6 +188,115 @@ describe('createApiBridgeAuth (unit)', () => {
     expect(res.status).toBe(403)
   })
 
+  describe('raw upload route (issue #13)', () => {
+    const rawOwnershipPath = join(mkdtempSync(join(tmpdir(), 'dsh-raw-upload-')), 'ownership.json')
+
+    const rawWall = (
+      store: SessionStore,
+      overrides: Partial<ApiBridgeAuthDeps> = {},
+    ): ReturnType<typeof createApiBridgeAuth> =>
+      createApiBridgeAuth(unitDeps(store, { ownership: new OwnershipIndex(rawOwnershipPath), ...overrides }))
+
+    const uploadUrl = (sessionId?: string): string =>
+      sessionId === undefined
+        ? '/api/session/uploadFileBinary?name=report.pdf'
+        : `/api/session/uploadFileBinary?sessionId=${sessionId}&name=report.pdf`
+
+    it('admits a binary POST into a session the caller owns', async () => {
+      const store = new SessionStore(3600)
+      const ownership = new OwnershipIndex(rawOwnershipPath)
+      ownership.record('sess-alice', 'alice')
+      const { token } = store.create('alice', false)
+      const wall = rawWall(store, { ownership })
+      const res = fakeResponse()
+
+      const result = await wall(
+        fakeRequest(`dsh_session=${token}`, { method: 'POST', url: uploadUrl('sess-alice') }) as never,
+        res as never,
+        async () => 'inner',
+      )
+
+      expect(result).toBe('inner')
+      expect(res.status).toBeUndefined()
+    })
+
+    it("denies a binary POST into another user's session (nothing reaches the service)", async () => {
+      const store = new SessionStore(3600)
+      const ownership = new OwnershipIndex(rawOwnershipPath)
+      ownership.record('sess-bob', 'bob')
+      const { token } = store.create('alice', false)
+      const wall = rawWall(store, { ownership })
+      const res = fakeResponse()
+      let reached = false
+
+      await wall(
+        fakeRequest(`dsh_session=${token}`, { method: 'POST', url: uploadUrl('sess-bob') }) as never,
+        res as never,
+        async () => { reached = true },
+      )
+
+      expect(reached, 'the foreign upload must never reach the bridge').toBe(false)
+      expect(res.status).toBe(403)
+      // The raw client only parses JSON bodies, so the denial has to be one.
+      const body = JSON.parse(res.body!) as { ok?: boolean; error?: { code?: string; message?: string } }
+      expect(body.ok).toBe(false)
+      expect(body.error?.code).toBe('forbidden')
+    })
+
+    it('denies a binary POST that names no session (400 invalid-arguments)', async () => {
+      const store = new SessionStore(3600)
+      const { token } = store.create('alice', false)
+      const wall = rawWall(store)
+      const res = fakeResponse()
+      let reached = false
+
+      await wall(
+        fakeRequest(`dsh_session=${token}`, { method: 'POST', url: uploadUrl() }) as never,
+        res as never,
+        async () => { reached = true },
+      )
+
+      expect(reached).toBe(false)
+      expect(res.status).toBe(400)
+      const body = JSON.parse(res.body!) as { ok?: boolean; error?: { code?: string } }
+      expect(body.ok).toBe(false)
+      expect(body.error?.code).toBe('invalid-arguments')
+    })
+
+    it('admits an admin binary POST even into a session the sidecar does not know', async () => {
+      const store = new SessionStore(3600)
+      const { token } = store.create('root', true)
+      const wall = rawWall(store)
+      const res = fakeResponse()
+
+      const result = await wall(
+        fakeRequest(`dsh_session=${token}`, { method: 'POST', url: uploadUrl('sess-unknown') }) as never,
+        res as never,
+        async () => 'inner',
+      )
+
+      expect(result).toBe('inner')
+      expect(res.status).toBeUndefined()
+    })
+
+    it('does not report the raw pathname as an unknown (renamed) wire method', async () => {
+      const store = new SessionStore(3600)
+      const { token } = store.create('alice', false)
+      const seen: string[] = []
+      const wall = rawWall(store, { onUnknownMethod: method => seen.push(method) })
+
+      await wall(
+        fakeRequest(`dsh_session=${token}`, { method: 'POST', url: uploadUrl('sess-unknown') }) as never,
+        fakeResponse() as never,
+        async () => 'inner',
+      )
+
+      // The route is a raw pathname, not a wire method: the stale-allow-list
+      // diagnostic must stay silent for it.
+      expect(seen).toEqual([])
+    })
+  })
+
   it('admits the methods issue #4 reported as denied (ordinary user, real wire names)', async () => {
     const store = new SessionStore(3600)
     const { token } = store.create('alice', false)

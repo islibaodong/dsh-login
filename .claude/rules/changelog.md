@@ -1,3 +1,53 @@
+## 0.3.22 (2026-12-04) — 发布 issue #13 修复：raw 上传路由按 sessionId 归属放行
+
+**起因**：[issue #13](https://github.com/islibaodong/dsh-login/issues/13) 普通用户上传文件 403。
+复核结论（逐条成立）：浏览器 File/Blob 上传走 raw `POST /api/session/uploadFileBinary?sessionId=…`
+（`application/octet-stream`），只有 `Uint8Array` 才走 `fileUploads.upload` RPC；wall 把该 URL 规范化成
+`session.uploadFileBinary`，而 `USER_ALLOWED` 只有 RPC 名 → 普通用户被拒，二进制 body 读不出 `rpcId`
+→ 回退 plain 403；admin 在 admin 分支 `next()`，不受影响；上游 `handleFileUploadHttp` 经
+`resolveAgent(sessionId)` 接受**任意** sessionId，没有归属校验——所以单纯加白名单会开出跨用户写。
+
+**修复**：
+- 新增 `src/raw-routes.ts`（`RAW_ROUTES` + `matchRawRoute`，目前一条 `POST /api/session/uploadFileBinary`，
+  `ownership: 'sessionId-query'`；与 `WIRE_SURFACE` 保持不相交）。
+- `src/api-bridge-auth.ts`：在 wire allow-list **之前**处理 raw 路由——`ownership.lookup(raw.sessionId)
+  === user.username` 才 `next()`，否则 403 JSON `forbidden`；缺 sessionId → 400 `invalid-arguments`。
+  不使用 `quietDenials`（raw 请求没有 rpcId），admin 分支不变，raw 路径不再触发 `onUnknownMethod` 改名告警。
+- GET raw 路由（`/api/file`、plugin detail-file、session-log export 等）**仍是未授权状态**（wall 只在
+  POST 上做身份/归属），已在 `src/raw-routes.ts` 头部与文档中列为单独的审计项。
+
+**测试**：`tests/raw-routes.spec.ts`（匹配矩阵、wire/allow-list 不相交、安装包 `lib/client.js` 漂移雷达）+
+`tests/api-bridge-auth.spec.ts` raw 上传 5 例（自己/他人/缺参/admin/告警静默）。全量：
+**25 files / 325 tests green**（+10）；`npm run build`、`npm run verify:imports` 通过。
+
+**文档**：`docs/issue-13-upload-403.md`（核实表 + 修复 + 手工复现步骤）；README 两处 seam 描述；
+`.claude/rules/modules.md` 新增 api-bridge-auth / raw-routes / bridge-list-filter 条目并标注
+`connection.ts` 章节已过时。版本号 0.3.22，已发布到 npm（README 两版同步更新）。
+
+## 2026-12-04 (scheduled watch) — no new DSH release after 0.2.3-alpha.3; issue #13 fix released as 0.3.22 (25/325); wire 299 re-verified; no new adaptation
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-04T04:00:00.002Z` / `12:00:00 +0800`).
+- Detection (three channels, unchanged since the 11-28 alpha.3 release):
+  - Git: `git fetch --tags --prune` succeeded; newest tag **`dsh-v0.2.3-alpha.3`** → `841f76d3c5`
+    (tag date `2026-11-28 19:40:37 +0800`); authoritative `git ls-remote origin refs/heads/master` =
+    **`841f76d3c5`** — 0 commits past the tag. Local checkout remains detached at
+    **`dsh-v0.2.3-alpha.2`** → `4b399c39a6`; the alpha.3 worktree `E:\code\deepseek-harness-wt-023a1`
+    is still at `841f76d3c5`.
+  - npm: `@deepseek-ai/dsh` `alpha` = **0.2.3-alpha.3** (published `2026-11-28T12:35:25.749Z`);
+    `latest` = `next` = **0.2.2-rc.5** unchanged. `@islibaodong/dsh-login` `latest` = **0.3.21**
+    (published `2026-11-30T04:20:40.984Z`).
+  - Live: the running dev GUI at **127.0.0.1:3080** (DSH 0.2.3-alpha.2 tree, dsh-login linked from
+    this repo) still shows the wall — `/` **302**, `/login` **200**, anonymous
+    `/api/auth/capabilities` and `/api/auth/me` **401**.
+- Multi-user: unchanged — `PrincipalMap` declares owner only (`packages/typert/protocol/src/types.ts:455`),
+  narrow grep over `packages apps` still yields exactly 2 informational hits, and dsh-login users still
+  arrive as owner Peers. No adaptation required.
+- Action: released **0.3.22** — the issue #13 raw-upload fix is the only delta over 0.3.21 (wire surface
+  and seam shapes byte-identical at 0.2.3-alpha.3; `dist/client.js` unchanged). Suite **25 files / 325
+  tests** green; `npm run build` + `npm run verify:imports` pass; README.md / README.zh.md current-release
+  paragraphs, compat tables and project-structure counts updated (plus stale 146/264 and 117 counts fixed
+  to 149/299 and 149, and the missing closing fence in README.zh.md).
+
 ## 2026-12-03 (scheduled watch) — no new DSH release after 0.2.3-alpha.3; 0.3.21 stays current; wire 299 and 24/315 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran 2026-12-03T04:00:01.145Z / 12:00:01 +0800).

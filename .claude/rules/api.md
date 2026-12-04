@@ -22,7 +22,14 @@ paths registered by the connection child plugin.
 | GET/POST | `/api/auth/admin/settings/remote-web-ui-compat` | admin | remote-web-ui 兼容 toggle (`{ok,enabled,applied}`; `applied`=ok/skipped/unregistered) |
 | GET/POST | `/api/auth/admin/settings/sidebar` | admin | 侧边栏显示 toggle — whether 用户管理 shows in the MAIN-page sidebar (icon + main-panel seat; settings section unaffected) (`{enabled}` → `{ok,enabled}`; persisted `settings-sidebar.json`, default on; 400 non-boolean) |
 | ANY | `/api` (prefix) | host trust + `dsh_session` cookie | Carrier takeover: 403 untrusted host, 401 no session, 426 plain GET on event paths, 403 non-allowed method (non-admin), per-user dispatch otherwise |
+| POST | `/api/session/uploadFileBinary` | host trust + `dsh_session` cookie | Raw fetch-registry route, **not** a wire method (browser binary uploads: every non-`Uint8Array` payload, `application/octet-stream`, `sessionId` in query). Ordinary users only for their **own** `sessionId` (`src/raw-routes.ts` + wall raw gate, issue #13): foreign/unknown session → 403 JSON `forbidden`, missing sessionId → 400 `invalid-arguments`; admin unrestricted. Denials are JSON (`{ok:false,error}`), never the rpcId quiet envelope |
 | WS | `/api/events.mux`, `/api/events.host` | host trust + cookie on upgrade | Per-user, ownership-filtered downlinks |
+
+Other registered raw fetch routes (`/api/file`, `/api/plugin-market/detail-file`,
+`/api/plugin-manager/detail-file`, session-log export paths, liveshare owner
+paths, ui-deliverables paths, chat-import upload) pass through the same wall but
+are **not** ownership-gated (wall only enforces identity on POSTs today; audit
+pending). See `src/raw-routes.ts` header and `docs/issue-13-upload-403.md`.
 
 No standalone `/admin` page anymore: user management ships inside the GUI
 settings panel (设置-用户管理 for admins, 账户 for ordinary users) via the

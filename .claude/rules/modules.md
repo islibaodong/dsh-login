@@ -98,7 +98,44 @@ browser calls; the dispatch seam is the effective hook.
   `agentPresets`) wholesale, forbids `llm.discoverModels` + host directory
   dialogs, filters event streams. Admin gets the raw proxy.
 
-## src/connection.ts
+## src/api-bridge-auth.ts (issue #13 update)
+- `createApiBridgeAuth(deps)` → `connection/request` waterfall listener (DSH
+  ≥ 0.1.6-alpha.2). Flow: cookie verify (401) → `store.cleanup()` → POST-only
+  gate → admin short-circuit (record-only tee on `RECORD_METHODS`, then `next`)
+  → provisioner fire-and-forget → **raw-route gate** (`matchRawRoute`,
+  `src/raw-routes.ts`: owned `sessionId` query or JSON denial) → wire allow-list
+  (`USER_ALLOWED`; unknown→`onUnknownMethod`, then quiet envelope/403) →
+  FILTER/RECORD tee → `next`. Helpers: `endpointFromUrl` (dotted wire name),
+  `deny403`, `denyQuiet` (rpcId echo, ≤1 MiB body), `denyRaw` (JSON failure
+  shape for raw routes: 403 `forbidden` / 400 `invalid-arguments`),
+  `resolveOwned`, `attachResponseTee`.
+- The raw gate runs **before** the wire allow-list: raw pathnames are not wire
+  methods, so they must never be in `USER_ALLOWED` nor trip the stale-allow-list
+  warning.
+
+## src/raw-routes.ts (issue #13)
+- `RAW_ROUTES` table + `matchRawRoute(url, method)` → `{ rule, sessionId }`.
+  Currently one entry: `POST /api/session/uploadFileBinary` with ownership
+  `'sessionId-query'` (the browser's binary upload path: every non-`Uint8Array`
+  payload, `handleFileUploadHttp` accepts only `application/octet-stream` and
+  resolves any `sessionId` — no upstream ownership check). Host raw routes are
+  registered on the Connection fetch registry (connection/request waterfall),
+  NOT the Remote wire, so they are unclassifiable by `USER_ALLOWED`.
+- Keep disjoint from `WIRE_SURFACE` (`tests/raw-routes.spec.ts`). GET raw
+  routes (`/api/file`, detail-file, log exports) are deliberately absent: the
+  wall only enforces identity on POSTs today; their authorization needs a
+  separate audit.
+
+## src/bridge-list-filter.ts
+- `probeOwnedSessionIds(username, ownership, gateway)`: `session.list` snapshot
+  → sidecar direct entries + `parentSessionId` lineage closure
+  (`ownedSessionClosure`), records newly attributed children;
+  `filterSessionItemsValue` / `filterWorkspaceListValue` narrow responses;
+  `RECORD_METHODS` = `session.create`/`session.fork`/`workspace.create`;
+  `FILTER_METHODS` = `session.list`/`session.search`/`workspace.list`;
+  `recordOwnershipFromResponse` records `sessionId` → `id` → `workspace.workspaceId`.
+
+## src/connection.ts (STALE — pre-0.3.0 physical takeover; see architecture.md)
 - `createConnectionPlugin` → child plugin `dsh-login-connection`. Registers
   the `/api` prefix route (host-trust fence → cookie session (401 without) →
   426 for plain GET on event paths → ownership guard on
