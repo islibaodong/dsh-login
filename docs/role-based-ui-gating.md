@@ -1,8 +1,10 @@
 # Role-based whole-UI gating — evaluation (2026-11-10, re-verified 2026-11-11, 2026-11-14, 2026-11-15, 2026-11-16, 2026-11-19, 2026-11-20, 2026-11-21, 2026-11-22, 2026-11-25 and 2026-11-26)
 
-**Status: evaluated, not implemented.** Upstream DSH still exposes no per-role UI
-control (no native accounts, no identity UI, no role model), and dsh-login's
-gate is binary: **admin** vs **ordinary user**.
+**Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
+arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
+per-role UI control (no native accounts, no identity UI, no role model), so any
+role model is dsh-login's own — and today's gate is binary: **admin** vs
+**ordinary user**.
 
 ## 1. What ships today (verified at dsh-login 0.3.12 / DSH 0.2.2-rc.1)
 
@@ -455,3 +457,25 @@ Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 
 with the `/api` allow-list as the real boundary. 0.3.22 hardens that boundary (owned-session check on
 one raw upload route) without changing the role model, so the conclusion stands: every dsh-login user
 still arrives as an **owner Peer**, and upstream RBAC still authorizes non-owner Peers only.
+
+### 2026-12-05 — re-checked at DSH 0.2.3-alpha.3 (no newer release; fifth watch after the 11-30 adaptation)
+
+No release after alpha.3: tag `dsh-v0.2.3-alpha.3` → `841f76d3c5` is still the `origin/master` tip
+(0 commits past the tag, `git ls-remote` authoritative; the remote tag list ends at alpha.3), npm
+`alpha` = 0.2.3-alpha.3 (`latest`/`next` = 0.2.2-rc.5), GitHub's newest release = alpha.3. dsh-login
+**0.3.22** stays current and its `master` == `origin/master` == `b11d6b9`. The 11-30 table carries
+over unchanged:
+
+| Claim in §2 | Re-verified evidence at the alpha.3 tag (`841f76d3c5`) |
+|---|---|
+| Page gate is a per-request transform | `webserver/index-inject` still emits `(table, peer)` and `webserver.renderIndex(html, peer)` is still the wrapper dsh-login uses; the `__DSH_BOOT__` global row is unchanged. The running dev GUI at **127.0.0.1:3080** (PID 4284, DSH 0.2.3-alpha.2 tree) still proves the wall live: `/` → **302 `/login`**, `/login` **200**, anonymous `/api/auth/capabilities` and `/api/auth/me` **401**. |
+| No upstream role model to reuse | `PrincipalMap` still declares **owner only** (`packages/typert/protocol/src/types.ts:455`, entry at `:457`); narrow grep `multi.?user\|multiuser\|role.?based\|\bRBAC\b` (case-insensitive) over `packages apps` = **2 informational hits** (`packages/api/remote-access/README.md:2`, NSIS `initMultiUser` at `apps/desktop/scripts/windows-directory-installer.mjs:109`). The only production augmentation is LiveShare `share-viewer` (`packages/experimental/liveshare/src/host/viewer-principal.ts:19`). No account store, login, role field or identity UI. |
+| Wire classifier is bucketed | **149 / 149 / 1 of 299** (`src/api-filter.ts`, fixture `dshVersion 0.2.3-alpha.3`); re-dump from worktree `E:\code\deepseek-harness-wt-023a1` = **299 == 299**, fixture byte-identical (SHA-256 `32A636D4…B9659DD`, `added []` / `removed []`), pinned by `tests/wire-surface.spec.ts:74-75,83` and green in today's 25/325 run. |
+
+Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 days, presentation-only,
+with the `/api` allow-list as the real boundary. The gate that ships today is already role-based at
+**package granularity** for the two roles dsh-login owns (`admin` / ordinary — `uiRoleGate` filters
+the served `__DSH_BOOT__` graph per request); generalising it to arbitrary named roles is the §2
+work (role field, per-role plugin/wire policy, role editor, one shared `rolePolicy.ts`), still
+additive and still presentation-only. Every dsh-login user remains an **owner Peer**, and upstream
+RBAC still authorizes non-owner Peers only.

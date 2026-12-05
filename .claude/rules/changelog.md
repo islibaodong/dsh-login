@@ -1,3 +1,51 @@
+## 2026-12-05 (scheduled watch) — no new DSH release after 0.2.3-alpha.3; 0.3.22 stays current; wire 299 and 25/325 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-05T04:00:01.341Z` / `12:00:01 +0800`).
+- Detection (three channels, all unchanged since the 11-28 alpha.3 release):
+  - Git: `git ls-remote origin refs/heads/master` = **`841f76d3c5`** — still the alpha.3 tag commit,
+    **0 commits past the tag**; the remote tag list ends at **`dsh-v0.2.3-alpha.3`** → `841f76d3c5`.
+    Local checkout remains detached at **`dsh-v0.2.3-alpha.2`** → `4b399c39a6`; the alpha.3 worktree
+    `E:\code\deepseek-harness-wt-023a1` is still `841f76d3c5` (`package.json` version `0.2.3-alpha.3`).
+  - npm: `@deepseek-ai/dsh` `alpha` = **0.2.3-alpha.3**; `latest` = `next` = **0.2.2-rc.5**.
+    `@islibaodong/dsh-login` `latest` = **0.3.22**.
+  - GitHub releases API (`deepseek-ai/deepseek-harness`): newest still **`dsh-v0.2.3-alpha.3`**
+    (prerelease, published `2026-11-28T12:36:49Z`).
+  - dsh-login repo: local `master` == `origin/master` == **`b11d6b9`**, working tree clean; newest
+    release tag **`v0.3.22`** → `326647b`.
+- **Local runtime unchanged** (alpha.2 dev tree): `E:\code\deepseek-harness` detached at
+  **`dsh-v0.2.3-alpha.2`**; the `dsh web` server at **127.0.0.1:3080** is PID **4284**; the shared
+  profile install carries `@deepseek-ai/dsh` **0.2.3-alpha.2** while `profiles/web` mounts this repo
+  as **`@islibaodong/dsh-login`** (`link:E:/code/dsh-login`). Live health: `/` → **302 `/login`**,
+  `/login` → **200**, anonymous `/api/auth/capabilities` and `/api/auth/me` → **401**.
+- Drift radar (alpha.3 worktree `E:\code\deepseek-harness-wt-023a1`, tag `841f76d3c5`):
+  `node scripts/dump-wire-surface.mjs --checkout … --version 0.2.3-alpha.3` → **299 methods**; the
+  regenerated `tests/fixtures/wire-surface.json` is **byte-identical** (SHA-256
+  `32A636D4…B9659DD`, fixture path git-clean), so the vendored classification still matches the tag
+  exactly (`added []` / `removed []`). Buckets stay **149 user / 149 admin / 1 host-internal**,
+  pinned by `tests/wire-surface.spec.ts:74-75,83`.
+- Verification: `vitest run` **25 files / 325 tests green**, exit 0, Node **24.22.3**
+  (`D:\NVM\nvm\v24.22.3`, PATH-prepended), started 2026-12-05 12:02:49 +0800 (6.95 s).
+- Multi-user / RBAC: unchanged at alpha.3 (no newer tree exists). Narrow grep (case-insensitive)
+  `multi.?user|multiuser|role.?based|\bRBAC\b` over `packages apps` = **exactly 2 informational hits**
+  — `packages/api/remote-access/README.md:2` (method-level policy for **non-owner** Peers) and the
+  NSIS `initMultiUser` macro at
+  `apps/desktop/scripts/windows-directory-installer.mjs:109`. `PrincipalMap` still declares
+  **owner only** (`packages/typert/protocol/src/types.ts:455`, entry at `:457`); the only production
+  augmentation remains LiveShare `share-viewer`
+  (`packages/experimental/liveshare/src/host/viewer-principal.ts:19`). No account store, login, role
+  field or identity UI. Whole-UI role gating stays **feasible in-plugin and already shipped**
+  (`uiRoleGate`, package-level deny-list on the served `__DSH_BOOT__` graph; presentation-only, the
+  `/api` allow-list is the real boundary). Generalising the binary admin/ordinary gate to arbitrary
+  roles still needs the five items in `docs/role-based-ui-gating.md` §2 (≈1–2 days: role field,
+  per-role plugin policy, per-role wire policy, role editor, one shared `rolePolicy.ts`); graduating
+  to upstream **resource-level** policy still needs a non-owner principal kind minted at Peer
+  creation — an upstream change.
+- README / README.zh.md verified current (**0.3.22 / alpha.3 / 25 files 325 tests / wire 299 /
+  149-149-1**) — no edit needed, since nothing changed and nothing was released.
+- **Conclusion: no new DSH version after 0.2.3-alpha.3 (already adapted + released as 0.3.22) →
+  no adaptation, no version bump, no npm publish (`.env` token untouched). Docs-only commit (this
+  entry + the 2026-12-05 role-gating re-check).**
+
 ## 0.3.22 (2026-12-04) — 发布 issue #13 修复：raw 上传路由按 sessionId 归属放行
 
 **起因**：[issue #13](https://github.com/islibaodong/dsh-login/issues/13) 普通用户上传文件 403。
