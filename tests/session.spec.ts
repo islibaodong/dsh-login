@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { SessionStore } from '../src/session.ts'
+import { SessionStore } from '../src/state/session.ts'
 import { tmpFile } from './helpers.ts'
 
 describe('SessionStore.onlineCounts', () => {

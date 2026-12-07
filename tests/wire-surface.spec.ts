@@ -12,7 +12,7 @@ import {
   classifyWireMethod,
   isKnownWireMethod,
   isUserAllowed,
-} from '../src/api-filter.ts'
+} from '../src/lib/api-filter.ts'
 import { enumerateWireSurface } from '../scripts/dump-wire-surface.mjs'
 
 /**

@@ -11,11 +11,11 @@
  */
 import type { ServerResponse, IncomingMessage } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import type { SessionStore } from './session.ts'
-import type { UserStore } from './users.ts'
-import type { TrustedHosts } from './hosts.ts'
-import { readBody, sendJson } from './http-json.ts'
-import { buildCookieHeader, buildClearCookieHeader, extractSessionToken } from './auth.ts'
+import type { SessionStore } from '../state/session.ts'
+import type { UserStore } from '../state/users.ts'
+import type { TrustedHosts } from '../state/hosts.ts'
+import { readBody, sendJson } from '../lib/http-json.ts'
+import { buildCookieHeader, buildClearCookieHeader, extractSessionToken } from '../lib/auth.ts'
 
 /** Shared dependencies for the login/setup handlers. */
 export interface LoginDeps {

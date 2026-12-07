@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderLoginPage, renderSetupPage } from '../src/login-page.ts'
+import { renderLoginPage, renderSetupPage } from '../src/http/login-page.ts'
 
 describe('renderLoginPage', () => {
   const html = renderLoginPage()

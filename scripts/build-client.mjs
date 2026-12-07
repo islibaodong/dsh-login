@@ -6,7 +6,7 @@
  * shipped connection client - the native `connection` row owns the wire, so the
  * browser half is a standalone `dsh.client` contribution: one module-loader
  * registration for the plugin id that materializes the settings-panel factory
- * (src/settings-panel.client.js, plain JS, appended verbatim). The factory
+ * (src/client/settings-panel.client.js, plain JS, appended verbatim). The factory
  * registers settings over the native slots/locale; React and the UI primitives
  * resolve through the platform module-table seeds.
  */
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 const PACKAGE_ID = '@islibaodong/dsh-login'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const panelSource = readFileSync(join(repoRoot, 'src/settings-panel.client.js'), 'utf8')
+const panelSource = readFileSync(join(repoRoot, 'src/client/settings-panel.client.js'), 'utf8')
 
 if (!panelSource.includes('settings.section') || panelSource.includes('dsh-login/connection')) {
   throw new Error('settings-panel.client.js: settings.section missing or a stale connection re-export present')

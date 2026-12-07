@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DefaultWorkspaceProvisioner, sandboxSegment, type ProvisionSessionCreateApi, type WorkspaceRegistryLike } from '../src/provision.ts'
-import { OwnershipIndex } from '../src/ownership.ts'
+import { DefaultWorkspaceProvisioner, sandboxSegment, type ProvisionSessionCreateApi, type WorkspaceRegistryLike } from '../src/state/provision.ts'
+import { OwnershipIndex } from '../src/state/ownership.ts'
 
 function testRoot(): string {
   return join(mkdtempSync(join(tmpdir(), 'dsh-login-provision-')), 'ws')

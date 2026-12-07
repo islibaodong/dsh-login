@@ -22,7 +22,7 @@ var Config = z.object({
   uiRoleGate: z.boolean().default(true)
 });
 
-// src/session.ts
+// src/state/session.ts
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
@@ -154,7 +154,7 @@ var SessionStore = class {
   }
 };
 
-// src/users.ts
+// src/state/users.ts
 import { randomBytes as randomBytes2, scryptSync, timingSafeEqual } from "node:crypto";
 var USERNAME_PATTERN = /^[a-zA-Z0-9_-]{1,32}$/;
 var KEY_LEN = 64;
@@ -247,7 +247,7 @@ var UserStore = class {
   }
 };
 
-// src/ownership.ts
+// src/state/ownership.ts
 import { mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
 import { readFileSync as readFileSync2 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
@@ -313,7 +313,7 @@ var OwnershipIndex = class {
   }
 };
 
-// src/hosts.ts
+// src/state/hosts.ts
 import { mkdir as mkdir3, writeFile as writeFile3 } from "node:fs/promises";
 import { readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname3 } from "node:path";
@@ -433,7 +433,7 @@ var TrustedHosts = class {
   }
 };
 
-// src/boolean-setting.ts
+// src/lib/boolean-setting.ts
 import { mkdir as mkdir4, writeFile as writeFile4 } from "node:fs/promises";
 import { readFileSync as readFileSync4 } from "node:fs";
 import { dirname as dirname4 } from "node:path";
@@ -492,11 +492,11 @@ var BooleanSetting = class {
   }
 };
 
-// src/workspace-setting.ts
+// src/state/workspace-setting.ts
 var DefaultWorkspaceSetting = class extends BooleanSetting {
 };
 
-// src/remote-web-ui-compat.ts
+// src/seam/remote-web-ui-compat.ts
 var REMOTE_WEB_UI_NAMESPACE = "remote-web-ui";
 var RemoteWebUiCompat = class {
   constructor(deps) {
@@ -553,11 +553,11 @@ async function applyWithRetry(compat, enabled, publicBaseUrl, attempts = 60, del
   return last;
 }
 
-// src/gateway.ts
+// src/seam/gateway.ts
 import { readFile as readFile2 } from "node:fs/promises";
 import { dirname as dirname5 } from "node:path";
 
-// src/serve-static.ts
+// src/lib/serve-static.ts
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 var HTML_MIME = "text/html; charset=utf-8";
@@ -609,7 +609,7 @@ async function serveStatic(pathname, res, distRoot, distIndex, authorizeIndex, r
   res.end(body);
 }
 
-// src/auth.ts
+// src/lib/auth.ts
 var COOKIE_NAME = "dsh_session";
 function extractSessionToken(cookieHeader) {
   if (cookieHeader === void 0) return void 0;
@@ -628,7 +628,7 @@ function buildClearCookieHeader() {
   return `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
 }
 
-// src/api-filter.ts
+// src/lib/api-filter.ts
 var WIRE_SURFACE_DSH_VERSION = "0.2.3-alpha.3";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
@@ -1133,7 +1133,7 @@ function isKnownWireMethod(method) {
   return WIRE_SURFACE.has(method);
 }
 
-// src/capabilities.ts
+// src/policy/capabilities.ts
 function userAllowedMethods() {
   return [...USER_ALLOWED];
 }
@@ -1185,7 +1185,7 @@ function allUiPlugins() {
   return [...CORE_UI_PLUGINS, ...ADMIN_ONLY_UI_PLUGINS];
 }
 
-// src/ui-gate.ts
+// src/policy/ui-gate.ts
 var BOOT_MARKER = '<script>globalThis["__DSH_BOOT__"] = ';
 var DENIED_IDS = new Set(ADMIN_ONLY_UI_PLUGINS);
 function filterBootGraph(graph) {
@@ -1253,7 +1253,7 @@ function applyUiGate(html) {
   return `${html.slice(0, jsonStart)}${rebuilt}${html.slice(end)}`;
 }
 
-// src/gateway.ts
+// src/seam/gateway.ts
 function indexRenderer(ctx, distIndex) {
   return async (peer) => {
     const body = await readFile2(distIndex, "utf8");
@@ -1363,7 +1363,7 @@ function hasAuthenticationRegistry(connection) {
   }
 }
 
-// src/root-route.ts
+// src/seam/root-route.ts
 function isRootRequest(request) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const url = new URL(request.url ?? "/", "http://dsh.invalid");
@@ -1380,7 +1380,7 @@ function createRootRouteListener(gateway) {
   };
 }
 
-// src/remote-guard.ts
+// src/policy/remote-guard.ts
 var ADMIN_ONLY_NAMESPACES = /* @__PURE__ */ new Set([
   "credentials",
   "settings",
@@ -1505,7 +1505,7 @@ function createRemoteIsolation(options) {
   return { resolveUser, owns };
 }
 
-// src/bridge-list-filter.ts
+// src/policy/bridge-list-filter.ts
 function extractSessionItems(value) {
   const items = envelopeValue(value);
   if (items === void 0) return void 0;
@@ -1630,7 +1630,7 @@ function recordOwnershipFromResponse(envelope, username, ownership) {
   }
 }
 
-// src/dispatch-guard.ts
+// src/seam/dispatch-guard.ts
 var REMOTE_EVENT_STREAM_ENDPOINT = "$events";
 var REMOTE_EVENT_RESULT_ENDPOINT = "$events/result";
 var WORKSPACE_FOLLOW_ENDPOINT = "workspace/follow";
@@ -1943,7 +1943,7 @@ async function* filterWorkspaceFollowFrames(source, deps, user) {
   }
 }
 
-// src/web-auth.ts
+// src/seam/web-auth.ts
 var PEER_CACHE_LIMIT = 256;
 function readHeader(headers, name2) {
   if (headers === void 0) return void 0;
@@ -2008,7 +2008,7 @@ function createWebIdentity(ctx, store) {
   return { peerForSession, authenticate, register, disposeAll };
 }
 
-// src/raw-routes.ts
+// src/lib/raw-routes.ts
 var RAW_ROUTES = [
   {
     method: "POST",
@@ -2033,7 +2033,7 @@ function matchRawRoute(url, method) {
   };
 }
 
-// src/api-bridge-auth.ts
+// src/seam/api-bridge-auth.ts
 var DENY_BODY_LIMIT_BYTES = 1 << 20;
 function endpointFromUrl(url) {
   if (url === void 0) return void 0;
@@ -2288,7 +2288,7 @@ function isJsonBody(headers) {
   return typeof type === "string" && type.includes("application/json");
 }
 
-// src/provision.ts
+// src/state/provision.ts
 import { mkdir as mkdir5 } from "node:fs/promises";
 import { join as join2 } from "node:path";
 function sandboxSegment(username) {
@@ -2350,7 +2350,7 @@ var DefaultWorkspaceProvisioner = class {
   }
 };
 
-// src/host-session-access.ts
+// src/seam/host-session-access.ts
 function tryGetService(ctx, key) {
   try {
     const get = ctx.get;
@@ -2411,7 +2411,7 @@ function createHostSessionSource(ctx) {
   };
 }
 
-// src/http-json.ts
+// src/lib/http-json.ts
 import { homedir } from "node:os";
 import { join as join3 } from "node:path";
 var MAX_JSON_BODY_BYTES = 8192;
@@ -2434,7 +2434,7 @@ function resolveDshHome() {
   return env !== void 0 && env.length > 0 ? env : join3(homedir(), ".dsh");
 }
 
-// src/login-api.ts
+// src/http/login-api.ts
 async function parseCredentials(req) {
   let body;
   try {
@@ -2524,7 +2524,7 @@ function createSetupHandler(deps) {
   };
 }
 
-// src/admin-api.ts
+// src/http/admin-api.ts
 function requireSession(deps, req) {
   const token = extractSessionToken(req.headers.cookie);
   return token === void 0 ? void 0 : deps.store.verify(token);
@@ -2723,7 +2723,7 @@ function createAdminRoutes(deps) {
   return routes;
 }
 
-// src/login-page.ts
+// src/http/login-page.ts
 var BOARD_JS = `
     (function () {
       var reduce = window.matchMedia
@@ -3331,7 +3331,7 @@ function renderSetupPage() {
   });
 }
 
-// src/web-runtime.ts
+// src/seam/web-runtime.ts
 import { networkInterfaces } from "node:os";
 import { createRequire } from "node:module";
 var ALL_INTERFACES_HOST = "0.0.0.0";
@@ -3400,7 +3400,7 @@ function provideWebRuntime(ctx, trustedHosts) {
   return runtime;
 }
 
-// src/glue.ts
+// src/seam/glue.ts
 var DSH_LOGIN_OWNERSHIP_SERVICE = "dshLoginOwnership";
 function createDshLoginIsolation(deps) {
   return createRemoteIsolation({

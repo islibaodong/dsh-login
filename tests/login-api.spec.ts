@@ -10,11 +10,11 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import HttpServer from '@deepseek-ai/dsh-host-webserver'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { MemoryCredentials } from './memory-credentials.ts'
-import { SessionStore } from '../src/session.ts'
-import { UserStore } from '../src/users.ts'
-import { createLoginHandler, createLogoutHandler, createLogoutRedirectHandler, createSetupHandler } from '../src/login-api.ts'
-import { COOKIE_NAME, extractSessionToken } from '../src/auth.ts'
-import { TrustedHosts } from '../src/hosts.ts'
+import { SessionStore } from '../src/state/session.ts'
+import { UserStore } from '../src/state/users.ts'
+import { createLoginHandler, createLogoutHandler, createLogoutRedirectHandler, createSetupHandler } from '../src/http/login-api.ts'
+import { COOKIE_NAME, extractSessionToken } from '../src/lib/auth.ts'
+import { TrustedHosts } from '../src/state/hosts.ts'
 
 let root: string | undefined
 let context: Context | undefined

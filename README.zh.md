@@ -28,11 +28,11 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 
 **当前版本：`@islibaodong/dsh-login@0.3.22`** —— 跟随 DSH **0.2.3-alpha.3**；全量测试 **25 文件 / 325 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
 
-0.3.22 修复 [issue #13](https://github.com/islibaodong/dsh-login/issues/13)：普通用户的常规文件上传被一律拒绝。GUI 对常规载荷从不走 `fileUploads.upload` RPC——浏览器在 Connection fetch 注册表上把原始字节流式发到 `POST /api/session/uploadFileBinary?sessionId=…`，桥墙却把该路径归一成线方法 `session.uploadFileBinary`，它不在用户放行清单里，于是回了纯文本 403（管理员短路桥墙，上传正常）。仅把该方法加进放行清单会打开跨用户写入：上游 `handleFileUploadHttp` 只按 `sessionId` 查询解析目标 agent，并接受任意 id。桥墙现在先查一张小型的 raw 路由表（`src/raw-routes.ts`），只放行 `sessionId` 属于调用者的 `POST /api/session/uploadFileBinary`；其余仍走 RPC 方法门，拒绝体是 JSON（`forbidden` / `invalid-arguments`，因为二进制 POST 没有 `rpcId`），而 `GET` 类 raw 路由（`/api/file`、插件详情文件、会话日志导出）按设计仍不在审计面内。新增十个测试（路径匹配、wire 表不相交、已发布 bundle 漂移雷达、自有/他人/缺失 session）使测试总数达到 **325**；DSH 0.2.3-alpha.3 的线面、seam 形状与 `dist/client.js` 均未改动。细节见 [`docs/issue-13-upload-403.md`](docs/issue-13-upload-403.md)。
+0.3.22 修复 [issue #13](https://github.com/islibaodong/dsh-login/issues/13)：普通用户的常规文件上传被一律拒绝。GUI 对常规载荷从不走 `fileUploads.upload` RPC——浏览器在 Connection fetch 注册表上把原始字节流式发到 `POST /api/session/uploadFileBinary?sessionId=…`，桥墙却把该路径归一成线方法 `session.uploadFileBinary`，它不在用户放行清单里，于是回了纯文本 403（管理员短路桥墙，上传正常）。仅把该方法加进放行清单会打开跨用户写入：上游 `handleFileUploadHttp` 只按 `sessionId` 查询解析目标 agent，并接受任意 id。桥墙现在先查一张小型的 raw 路由表（`src/lib/raw-routes.ts`），只放行 `sessionId` 属于调用者的 `POST /api/session/uploadFileBinary`；其余仍走 RPC 方法门，拒绝体是 JSON（`forbidden` / `invalid-arguments`，因为二进制 POST 没有 `rpcId`），而 `GET` 类 raw 路由（`/api/file`、插件详情文件、会话日志导出）按设计仍不在审计面内。新增十个测试（路径匹配、wire 表不相交、已发布 bundle 漂移雷达、自有/他人/缺失 session）使测试总数达到 **325**；DSH 0.2.3-alpha.3 的线面、seam 形状与 `dist/client.js` 均未改动。细节见 [`docs/issue-13-upload-403.md`](docs/issue-13-upload-403.md)。
 
 0.3.21 适配 **0.2.3-alpha.3**——这条线上第一个**功能版本**（1150 个提交）：Office 原生预览、实验性朗读 / TTS、IM 消息、语音输入，以及 MCP 服务器的「连接器」标签页，并叠加框架升级（cordis 4.2.0-alpha.2、schemastery 3.20.0-alpha.2、loader 1.2.0-alpha.2）。因此新增或扩展了 **六个**远端命名空间，线面 **264 → 299**（+35 / −0），重新切分为 **149 user / 149 admin / 1 host-internal**。`officePreview`（16 个方法）仍为 admin：其 `documentId` 句柄上游并未按 Peer 绑定，普通用户可能借此读到他人打开的文档；`readAloud`（5）仍为 admin：用宿主自己的 TTS 凭据与额度合成；`connectors`（4）作为实例级 MCP 注册表为 admin，并新增为 admin 双段域；`frameForwarding`（2）、`liveshareShares.reconnect`（1）与四个 `forgePanel` 宿主/评审写方法为 admin；而 `forgePanel.localWrite` / `setAutoMerge` 与 `subagents.selectModelByUser` 只作用于调用者自己的 Session，按 user 放行。其余不变——网关、准入 seam 与 `__DSH_BOOT__` 拼接点均字节稳定，`dist/client.js` 重建后逐字节一致。alpha.3 也是第一个客户端引导图携带**立即加载的动态客户端包**的版本（`#9451`）；登录 entry 仍正确注入，按角色过滤整 UI 的门在真实 alpha.3 引导图上仍然有效。已在 Node **24.22.3** 上用真实 **npm alpha.3** 运行时实测：登录墙 `302`、匿名 `/api` `401`、owner **298 / 52 / 17** vs alice **149 / 31 / 1**、alice 访问管理路由 `403`、登录 bundle `200`。上游仍**没有原生多用户模型**——通用非 owner 的 `remote-access` 策略 seam 未被 alpha.3 改动，dsh-login 的用户仍是 owner Peer。细节见 [`docs/adapt-dsh-0.2.3-alpha.3.md`](docs/adapt-dsh-0.2.3-alpha.3.md)。
 
-0.3.20 适配 **0.2.3-alpha.2** 并修好了它暴露的那一个回归：**根路由**。alpha.2 本身是「仅 vendor + Node 下限」的版本（cordis 4.2.0-alpha.1、schemastery 3.20.0-alpha.1、loader 1.2.0-alpha.1，`packages/` 下只有三处改写注释），因此线面**逐字节不变**，仍为 **264 个方法**（146 user / 117 admin / 1 host-internal）。但 alpha.1 已经给核心加了一条精确 `/` 路由（`packages/client/remote-connection/src/index.ts:150`，`kind:'exact', path:'/', auth:'anonymous'`，提交 `5313ad4bfa`）：匿名访问得到核心自己的「Connect to this Host」卡片，**已登录**浏览器则被交给 `readResource('index.html')`——而当 fallback 席位持有的是 *handler*（dsh-login 正是如此）时它回 **404**。alpha.2 实测：匿名 `/` → 401 核心卡片而非 `302 /login`，owner `/` → 404。重复注册 `(kind, path)` 会被拒绝，核心路由无法替换；0.3.20 改为在 **`webserver/request` 瀑布**（先于命名路由分发）上接管 GET/HEAD `/`（不带 `token` 参数），交给插件自己的网关（`src/root-route.ts`）——登录墙恢复（`302 /login`，或带 minted peer 渲染的首页），而 `/?token=…` 仍落到原生 token 监听器。alpha.2 也是这条线上**第一个能从 npm 启动**的 alpha（此前缺失的 `cordis-plugin-loader` 导出已发布），因此本版本在 Node **24.22.3** 上完成真实 npm 运行时验证（上游新下限是 `^24.22.3 || >=26.13.1`）。上游仍无多用户模型（见「上游多用户观察」）。细节见 [`docs/adapt-dsh-0.2.3-alpha.2.md`](docs/adapt-dsh-0.2.3-alpha.2.md)。
+0.3.20 适配 **0.2.3-alpha.2** 并修好了它暴露的那一个回归：**根路由**。alpha.2 本身是「仅 vendor + Node 下限」的版本（cordis 4.2.0-alpha.1、schemastery 3.20.0-alpha.1、loader 1.2.0-alpha.1，`packages/` 下只有三处改写注释），因此线面**逐字节不变**，仍为 **264 个方法**（146 user / 117 admin / 1 host-internal）。但 alpha.1 已经给核心加了一条精确 `/` 路由（`packages/client/remote-connection/src/index.ts:150`，`kind:'exact', path:'/', auth:'anonymous'`，提交 `5313ad4bfa`）：匿名访问得到核心自己的「Connect to this Host」卡片，**已登录**浏览器则被交给 `readResource('index.html')`——而当 fallback 席位持有的是 *handler*（dsh-login 正是如此）时它回 **404**。alpha.2 实测：匿名 `/` → 401 核心卡片而非 `302 /login`，owner `/` → 404。重复注册 `(kind, path)` 会被拒绝，核心路由无法替换；0.3.20 改为在 **`webserver/request` 瀑布**（先于命名路由分发）上接管 GET/HEAD `/`（不带 `token` 参数），交给插件自己的网关（`src/seam/root-route.ts`）——登录墙恢复（`302 /login`，或带 minted peer 渲染的首页），而 `/?token=…` 仍落到原生 token 监听器。alpha.2 也是这条线上**第一个能从 npm 启动**的 alpha（此前缺失的 `cordis-plugin-loader` 导出已发布），因此本版本在 Node **24.22.3** 上完成真实 npm 运行时验证（上游新下限是 `^24.22.3 || >=26.13.1`）。上游仍无多用户模型（见「上游多用户观察」）。细节见 [`docs/adapt-dsh-0.2.3-alpha.2.md`](docs/adapt-dsh-0.2.3-alpha.2.md)。
 
 0.3.19 是自 0.2.1-alpha.x 以来第一个不得不适配**准入架构变化**（而不只是线面变化）的版本。DSH 0.2.3-alpha.1 给每条 webserver 路由加了 `auth` 规则（默认 `'required'`），用 `webserver/authorize` bail 事件决定准入，把真实的 `PeerScope` 交给处理器（含首页渲染），并**删除了 `connection.browserAuth` / `connection.authorizeIndex`**，改用 `connection.authentication` provider 注册表（浏览器 cookie 移到独立的 `dsh-host-authentication-token` 插件）。dsh-login 因此在自有席位（`/login`、`/api/auth/*`、`/logout`、管理路由）上声明 `auth:'anonymous'`，在服务器支持时以 peer-aware 对象形式注册首页 fallback，并安装一个认证 provider，把有效的 `dsh_session` cookie 映射为**打标过的按会话 owner Peer**——于是匿名 `/api` 仍是 401、登出仍能吊销、dispatch-seam 守卫仍能看到每个浏览器调用的用户。线面 **226 → 264**（+38 / −1），重新分类为 **146 user / 117 admin / 1 host-internal**。alpha.1 当时**无法从 npm 启动**（`dsh-app-boot` 引用的 loader 导出未发布），覆盖依赖新的组合测试；真实 npm 运行时验证是在 0.3.20 的 alpha.2 上完成的。细节见 [`docs/adapt-dsh-0.2.3-alpha.1.md`](docs/adapt-dsh-0.2.3-alpha.1.md)。
 
@@ -76,21 +76,21 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 
 上游 DSH 仍**没有原生用户账号**——没有用户存储、没有登录、没有身份 UI。0.2.1 → 0.2.3 之间上游加的是面向非 owner Peer 的只授权 RBAC 引擎（`packages/api/remote-access`）与多主体连接机制；它不拦 owner 主体，而 dsh-login 用户全部以 owner 主体抵达。**0.2.3-alpha.3 只是确认了这个形状**（对该 tag 全量 grep `multi.?user|multiuser|role.?based|rbac` 仅两处命中：`remote-access` 的说明段与 `apps/desktop` 里的 NSIS `initMultiUser` 安装器宏）：`PrincipalMap` 只声明 `owner` 一种主体，所有自带 provider 都 mint owner Peer，生产环境唯一的非 owner 类型仍是 LiveShare 的 `share-viewer`，策略引擎只在 `principal.kind !== 'owner'` 时被查询。dsh-login 仍是账号/认证层。
 - **普通用户只能使用会话功能。** 在 option A 下 `/api` 由原生 `connection`/`api-gateway` 持有并按 agent 键控；按用户隔离由三道 seam 组成——前两道随插件内置、默认生效：
-  1. **桥墙方法门 + 响应收窄（`apiBridgeAuth`）**——普通用户的 POST 分发只放行 `USER_ALLOWED` 白名单方法，白名单外直接拒绝（`quietDenials` 默认开时回 wire 正确的 forbidden envelope，否则 403）；`session.list`/`session.search`/`workspace.list` 响应收窄为仅含自己拥有的会话/工作区；**原始（非 RPC）路由单独分类（[issue #13](https://github.com/islibaodong/dsh-login/issues/13)）：**浏览器上传文件是把字节流式发到 `POST /api/session/uploadFileBinary?sessionId=…`（凡不是 `Uint8Array` 的载荷——即常规文件选择器——都不走 `fileUploads.upload` RPC），该路径是常量而非线方法，`USER_ALLOWED` 无法描述它。桥墙仅在 `sessionId` 属于调用者时放行（管理员不受影响），否则回可识别的 JSON `{ ok: false, error: { code: 'forbidden' | 'invalid-arguments' } }`，且不让字节到达服务——上游处理器接受任意 session id，因此这个归属校验是该路由上唯一的校验（`src/raw-routes.ts` 保持该表与 wire 面不相交）。
+  1. **桥墙方法门 + 响应收窄（`apiBridgeAuth`）**——普通用户的 POST 分发只放行 `USER_ALLOWED` 白名单方法，白名单外直接拒绝（`quietDenials` 默认开时回 wire 正确的 forbidden envelope，否则 403）；`session.list`/`session.search`/`workspace.list` 响应收窄为仅含自己拥有的会话/工作区；**原始（非 RPC）路由单独分类（[issue #13](https://github.com/islibaodong/dsh-login/issues/13)）：**浏览器上传文件是把字节流式发到 `POST /api/session/uploadFileBinary?sessionId=…`（凡不是 `Uint8Array` 的载荷——即常规文件选择器——都不走 `fileUploads.upload` RPC），该路径是常量而非线方法，`USER_ALLOWED` 无法描述它。桥墙仅在 `sessionId` 属于调用者时放行（管理员不受影响），否则回可识别的 JSON `{ ok: false, error: { code: 'forbidden' | 'invalid-arguments' } }`，且不让字节到达服务——上游处理器接受任意 session id，因此这个归属校验是该路由上唯一的校验（`src/lib/raw-routes.ts` 保持该表与 wire 面不相交）。
   2. **dispatch-seam 守卫（0.3.12 起内置，自动生效——修复 [issue #11](https://github.com/islibaodong/dsh-login/issues/11)）**——连接准入要求浏览器路径携带有效 dsh-login 会话（含 `/api/remote.mux` WebSocket upgrade），并把 dsh-login 身份打标到每个浏览器 peer；分发 seam（`dispatchRpc`/`openWireStream`）随后对每次浏览器调用逐用户把关：非 user 方法拒绝、全部 id 参数（`sessionId`/`workspaceId`/`agentId`/…）过归属校验、`workspace.follow` 流逐帧过滤（镜像上游 per-principal 语义：baseline 收窄、delivered 集合记账、可见性丢失 replace 重同步、未知帧 fail-closed）。未打标 peer（launch-token CLI/SDK、宿主内部调用）保持上游原语义。
   3. **REMOTE 层守卫（`wrapRemoteGateway`，导出、可选）**——面向部署方的组合原语，包装网关公开 API（见 [`docs/compose-guard.md`](docs/compose-guard.md)）；0.3.12 起内置守卫已覆盖浏览器流量，组合它属于额外的纵深防御。
   其余一律禁止：
   - 物理层允许清单：面向用户的线方法面（`USER_ALLOWED`，DSH 0.2.3-alpha.3 实际暴露的 299 个方法中的 149 个）——`session.*`（prompt/page/modelCatalog/selectModel/fork/attachment、events/observe/state 族等）、`workspace.*`、`goals.*`、`subagents.*`、`terminal.*`、`job.*`、只读 `workspaceFiles.*`/`officeKit.*` 文档预览、`llm.*` 模型选择读取、`skills.list`、`commands.*`、`directoryPicker.*`、`schedule.*`、`speech.*`、`userQuestions.*`、`messageFeedback.*`、`sessionFeedback.record`、`fileUploads.upload`、`fileReferences.list`、`permissionPresets.catalog`/`set`、`sessionStatus.mark`/`follow`、`productAnalytics.*`、`cotTranslation.*`、`sessionReferenceResolver.candidates`、`remoteAccess.follow` 授权流，以及按会话的 forge 面（`forgePanel.*`、`toolResults.watch`、`actionCards.act`、`pluginRecommendations.describe`）；其他任何线上方法都会被拒绝。清单对 wire 面是穷尽的：上游改名或新增方法而没分类时，`tests/wire-surface.spec.ts` 会失败（见 [`docs/adapt-dsh-0.2.1-rc.2-issue-4.md`](docs/adapt-dsh-0.2.1-rc.2-issue-4.md)）
   - 管理员专属域（`ADMIN_ONLY_METHODS`，149 个）：`credentials.*`、`settings.*`、`agentPresets.*`、原生插件管理器（`pluginManager.*`、`pluginMarket.*`、`pluginRegistryProbe.*`、`pluginInventory.*`）、`dynamicCordisRunner.*`、`claudeCodeMods.*`、整个 `account.*` 命名空间（唯一的进程级上游 DeepSeek Platform 授权）、CUA 同意（`cuaAccess.*`）、`schedule.deleteInactive`、`liveshareShares.*` 分享管理面，以及 0.2.3 新增的「动到宿主级凭据或实时插件图」的方法——22 个按 URL 寻址的 `forgePanel.review*`（宿主 forge 凭据可合并任意 PR）、`connectorAccounts.*`、`remoteConnection.*`、`pluginEvents.follow`
   - 宿主内部：`workspace.initializeDefault`（首次使用的内部管线，对用户拒绝且从不对外通告）
-  - 未知方法（不在本版本 wire 面上）会在宿主日志里按方法名报一次并带上目标版本，于是上游改名留下的是诊断信息而不是用户侧的静默拒绝——用 `node scripts/dump-wire-surface.mjs` 从 checkout 重新生成 `src/api-filter.ts`
+  - 未知方法（不在本版本 wire 面上）会在宿主日志里按方法名报一次并带上目标版本，于是上游改名留下的是诊断信息而不是用户侧的静默拒绝——用 `node scripts/dump-wire-surface.mjs` 从 checkout 重新生成 `src/lib/api-filter.ts`
   - 工作区级变更按 `workspaceId` 所有权守卫：普通用户只能对「含自己会话」的工作区执行 `rename`/`delete`/`insertBefore`，`create` 只能落在自己的沙箱目录（`workspaceRoot/<username>`）内——既动不了他人的工作区，也不能把工作区指向任意宿主目录
   - 物理层 `session.export` 通道（目标在查询字符串中、不走信封）在通道层按所有权校验
   - 流式：`workspace.follow` 帧在 dispatch seam 逐用户过滤（见上）——用户看到的工作区树永不包含他人的工作区或 sessionId
 - **整 UI 角色门（`uiRoleGate`，默认开）：** 普通会话的页面在返回前会过滤客户端引导图（`window.__DSH_BOOT__`）——命中 `ADMIN_ONLY_UI_PLUGINS` 拒绝清单的条目不再挂载。仅是展示层：安全边界仍是 `/api` 放行面；管理员拿到完整图；意外形状 fail-open。粒度只到包——隐藏放行包内部的某个 slot 不在范围内；自行注册精确路由（如 `/api/pet/pets`）的插件也不在桥墙可拦截范围内。当前只有 admin / 普通用户两档；扩展为任意角色的可行性评估见 [`docs/role-based-ui-gating.md`](docs/role-based-ui-gating.md)——无需上游改动即可实现，但必须由同一份角色策略同时驱动三条拦截缝。0.2.3-alpha.3 下两条缝形状未变：`webserver/index-inject` 拿到准入 peer 与可变的新表（仅首帧渲染），`clientModules.graphFor(principal)` 仍是唯一能扛住 HMR 重发的过滤点——entries 与 batches 必须一起裁剪；新的 `webserver/authorize` bail 只看请求、没有已解析主体，无法做角色门。（0.3.20 教训：自 alpha.1 起核心先占用了精确 `/` 路由，入口本身要在 `webserver/request` 瀑布上抢回，见「架构说明」。）
 - **默认用户工作空间（`defaultWorkspace`，默认开启）：** 非管理员首次经 `/api` 访问时，自动为其供给一个按用户名隔离的默认工作区——`mkdir` 其沙箱目录（`workspaceRoot/<username>`，默认 `<DSH_HOME>/workspaces/<username>`）→ 注册进 durable workspace registry → 附加一个会话（`sessions.create({ workspaceId })`，群组归属）并记入所有权索引，使工作区立即在 `session.list`/`workspace.follow` 对用户可见、可直接开聊。这让非管理员在公网/FRP 部署下不会一开始就没有工作区可用；自 0.3.6 起原生目录选择器（`directoryPicker.*`）对他也放行，而 `workspace.create` 仍被限制在其沙箱内。管理员可在「设置 → 用户管理」通过「默认用户工作空间」开关实时开/关（持久化于 `<dataDir>/settings.json`，即时生效，无需重启）；关闭不影响已存在的工作区。供给幂等（每用户每进程一次）、best-effort（失败不阻断请求）。
 - **远程访问兼容（`remoteWebUiCompat`，默认开启）：** 不改动社区常用插件 `@linxin666/dsh-remote-web-ui`。该插件的 `/remote` 设备配对门槛会在非回环（公网 frp）访问时，对桌面端（模型对话框、历史、写作区）返回 401——这与 dsh-login 本身正常的 `/api` 鉴权无关。开启本项时，dsh-login 会把 remote-web-ui 的 `enabled` 写为 `true`（这正是让它挂载宿主路由 `/remote`、`/api/pair/*` 的关键；否则服务端什么都不响应，客户端会回落到死掉的 `/remote` 405 墙）并把 `requirePairingForLan` 写为 `false`（**实时、settings 驱动**、每次请求重读），使非回环访问走 dsh-login 用 `dsh_session` cookie 鉴权的 `/api` 通道；同时若配置了 `remoteWebUiPublicBaseUrl`，会一并写入 `publicBaseUrl`——公网 frp/隧道场景必须设置，否则 remote-web-ui 基于 Host 头的 `/api/pair/*` 围栏会拒绝公网来源（浏览器在 `/api/pair/status` 得到 403，客户端仍回落 `/remote`）。未安装 remote-web-ui 时本项无效果；管理员可在「设置 → 用户管理」的「远程访问兼容」开关实时开/关（持久化、即时生效）。注意：`remoteWebUiCompat` 默认开启意味着所有「dsh-login + remote-web-ui」部署的配对门槛都默认关闭——这是预期的，因为 dsh-login 自己的 `/api` 鉴权仍在其前面。
-- **`/api` 桥鉴权墙（`apiBridgeAuth`，默认开启；DSH ≥ 0.1.6-alpha.2）：** 在上游的 `connection/request` 钩子上，dsh-login 对**未携带有效 `dsh_session` 的桥接 `/api` 请求直接回 401**——注销/过期/吊销会话后，即使浏览器仍持有 connection 行的进程级浏览器 cookie，也无法继续调用 `/api`。对已认证的普通用户，桥墙继续做方法级强制（见上文两层模型）、浏览器二进制上传路径的 raw 路由归属门（`src/raw-routes.ts`，issue #13），并在请求/响应两侧保温所有权索引：记录经 `session.create`/`session.fork`/`workspace.create` 产生的新资源（含管理员创建——record-only，不限制管理员请求），过滤普通用户的 list 响应，并在需要时触发默认工作区供给。插件自有精确路由（`/api/auth/*`、remote-web-ui 的 `/api/pair/*` 配对）不经过桥，登录前照常可用；Remote 流 mux 的 WebSocket 升级仍由上游的 Host/Origin + 浏览器鉴权围栏把关（上游没有提供逐请求钩子）。仅当有无法携带 `dsh_session` cookie 的客户端需要直连桥时才关闭本项——例如 remote-web-ui 的 `/remote` 配对设备通道会在服务端重新发起请求且不带该 cookie（配对凭证在设计上就是绕开 dsh-login 用户模型的完全控制凭据）。DSH < 0.1.6-alpha.2 时该钩子不存在，本项是无害的空操作。
+- **`/api` 桥鉴权墙（`apiBridgeAuth`，默认开启；DSH ≥ 0.1.6-alpha.2）：** 在上游的 `connection/request` 钩子上，dsh-login 对**未携带有效 `dsh_session` 的桥接 `/api` 请求直接回 401**——注销/过期/吊销会话后，即使浏览器仍持有 connection 行的进程级浏览器 cookie，也无法继续调用 `/api`。对已认证的普通用户，桥墙继续做方法级强制（见上文两层模型）、浏览器二进制上传路径的 raw 路由归属门（`src/lib/raw-routes.ts`，issue #13），并在请求/响应两侧保温所有权索引：记录经 `session.create`/`session.fork`/`workspace.create` 产生的新资源（含管理员创建——record-only，不限制管理员请求），过滤普通用户的 list 响应，并在需要时触发默认工作区供给。插件自有精确路由（`/api/auth/*`、remote-web-ui 的 `/api/pair/*` 配对）不经过桥，登录前照常可用；Remote 流 mux 的 WebSocket 升级仍由上游的 Host/Origin + 浏览器鉴权围栏把关（上游没有提供逐请求钩子）。仅当有无法携带 `dsh_session` cookie 的客户端需要直连桥时才关闭本项——例如 remote-web-ui 的 `/remote` 配对设备通道会在服务端重新发起请求且不带该 cookie（配对凭证在设计上就是绕开 dsh-login 用户模型的完全控制凭据）。DSH < 0.1.6-alpha.2 时该钩子不存在，本项是无害的空操作。
 - **管理员可见可做一切：** 不受限的 API 访问、所有会话/工作区可见，以及「设置 → 用户管理」设置分区。
 - **登出：** 设置面板的「用户管理/账户」分区为每个用户提供登出入口（POST `/api/auth/logout` → `/login`）；`GET /logout` 可作为普通链接使用。
 - **管理员用户管理（设置 → 用户管理）：** 通过浏览器 bundle 内置在 GUI 设置面板中，无独立页面。其中有一张「访问白名单 / Trusted Hosts」卡片列出 `/api` 白名单（自动学习 + 手动添加），支持增删；删除立即生效。「默认用户工作空间」开关实时开/关默认工作区供给（持久化、无需重启），「远程访问兼容」开关实时开/关 remote-web-ui 配对绕过，「侧边栏显示」开关实时显示/隐藏主页面左侧边栏的「用户管理」入口（持久化、即时生效、无需刷新）。用户列表显示每个账号的最后登录时间（每次成功登录时落盘；功能上线后从未登录过的账号显示「从未登录」）、在线会话数与禁用标记；每行提供重置密码、禁用/启用、删除操作（单行右对齐不换行）。普通用户则得到「账户」分区（身份信息 + 登出入口）。面板样式全部走框架的 `--dsw-alias-*` 主题令牌，自动跟随应用皮肤（浅色/深色）。
@@ -112,9 +112,9 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 
 DSH ≥ 0.1.5-alpha.1 下 dsh-login **不再接管 `/api` 通道**：`cordis.patch.yml` 让自带的 `connection` 行保持启用，`dsh-client-connection` + `api-remotes`/`api-gateway` 持有 `/api` 传输与实时 Remote 流。dsh-login 在这些原生栈之上组成自己的按用户层（详见 [`docs/adapt-dsh-0.1.5.md`](docs/adapt-dsh-0.1.5.md) 与验收清单 [`docs/verify-option-A.md`](docs/verify-option-A.md)）：登录墙占据 fallback 席位并通过原生 `serveStatic` 提供静态服务，同时安装认证 provider，把有效的 `dsh_session` cookie 映射为各自打标的 owner `Peer`，让浏览器拿到其上游 `/api` 身份（0.2.2-rc.5 上该 provider 是增量式的、首页仍由 `connection.authorizeIndex` 铸造；DSH ≥ 0.2.3-alpha.1 上 `connection.authentication` 注册表是唯一入口——`browserAuth` / `authorizeIndex` 接口已删除，首页由准入 peer 渲染）。旧的 `src/connection.ts` 通道接管及其基于 `dsh-host-apiproxy` 的按用户 `ApiProxy` 已被移除。0.3.12 起按用户会话/工作区隔离由插件内置的 **dispatch-seam 守卫**自动执行（准入打标 + 逐用户分发把关 + `workspace.follow` 逐帧过滤），无需部署侧组合。REMOTE 层守卫（`wrapRemoteGateway` + `createRemoteIsolation`，及发布 `dshLoginOwnership` 服务的 `composeDshLoginGuard` 胶水）仍从宿主 bundle 导出，作为可选的部署侧组合；见 [`docs/compose-guard.md`](docs/compose-guard.md)。
 
-**主机信任按请求实时求值。** 围栏不再用静态列表，而是一组去重后的「有效集」——web runtime 的 LAN 字面量 + `trustedHosts` + 持久化白名单（`src/hosts.ts`）。每次成功登录/setup 都会自动学习请求 Host（受 `autoTrustHosts` 控制，默认开启），因此经 frp/隧道访问的公网主机**登录一次即被信任**；已学习的主机立即生效、删除后无需重启即失效。
+**主机信任按请求实时求值。** 围栏不再用静态列表，而是一组去重后的「有效集」——web runtime 的 LAN 字面量 + `trustedHosts` + 持久化白名单（`src/state/hosts.ts`）。每次成功登录/setup 都会自动学习请求 Host（受 `autoTrustHosts` 控制，默认开启），因此经 frp/隧道访问的公网主机**登录一次即被信任**；已学习的主机立即生效、删除后无需重启即失效。
 
-客户端侧，本包自带一个独立的 `dsh.client`（`dist/client.js`，由 `scripts/build-client.mjs` 生成）：一个 `__ModuleLoader__.load({ id:"@islibaodong/dsh-login", factory })` 注册，应用 `src/settings-panel.client.js` 并注册「设置 → 用户管理/账户」分区（样式走框架 `--dsw-alias-*` 主题令牌；`dsh.client.inject` 列举 `@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-client-locale`）。不再重打上游 connection 客户端。重新生成：
+客户端侧，本包自带一个独立的 `dsh.client`（`dist/client.js`，由 `scripts/build-client.mjs` 生成）：一个 `__ModuleLoader__.load({ id:"@islibaodong/dsh-login", factory })` 注册，应用 `src/client/settings-panel.client.js` 并注册「设置 → 用户管理/账户」分区（样式走框架 `--dsw-alias-*` 主题令牌；`dsh.client.inject` 列举 `@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-client-locale`）。不再重打上游 connection 客户端。重新生成：
 
 ```bash
 npm run build:client   # node scripts/build-client.mjs
@@ -156,7 +156,7 @@ npm run build:client   # node scripts/build-client.mjs
 
 WebServer 只有一个 fallback 席位。dsh-web-app 的 `web-runtime` 行会无条件挂载 frontend-static 占据它，因此使用 `dsh-login` 时必须禁用 `web-runtime` 行；dsh-login 会重新提供它负责的 `webRuntime` 服务（LAN 信任、`DSH_WEB_URL`），组合其余部分不受影响。
 
-**自 0.2.3-alpha.1 起 fallback 不再拥有 `/`。** `dsh-remote-connection` 注册了一条精确 `/` 路由（`auth:'anonymous'`，resource `readRoot`）：匿名访客看到核心自己的连接页，已登录浏览器则被交给 `readResource('index.html')`——而 fallback 席位持有 handler（本插件正是如此）时它回 404。命名路由优先于 fallback，重复注册又会抛错，因此 `src/root-route.ts` 改为在 `webserver/request` 瀑布上接管 GET/HEAD `/`（不带 `token` 参数）：该钩子先于路由分发执行，请求被交给 dsh-login 的网关（`302 /login`，或带 peer 渲染的首页），而 `/?token=…` 仍落到原生 `authentication-token` 监听器。
+**自 0.2.3-alpha.1 起 fallback 不再拥有 `/`。** `dsh-remote-connection` 注册了一条精确 `/` 路由（`auth:'anonymous'`，resource `readRoot`）：匿名访客看到核心自己的连接页，已登录浏览器则被交给 `readResource('index.html')`——而 fallback 席位持有 handler（本插件正是如此）时它回 404。命名路由优先于 fallback，重复注册又会抛错，因此 `src/seam/root-route.ts` 改为在 `webserver/request` 瀑布上接管 GET/HEAD `/`（不带 `token` 参数）：该钩子先于路由分发执行，请求被交给 dsh-login 的网关（`302 /login`，或带 peer 渲染的首页），而 `/?token=…` 仍落到原生 `authentication-token` 监听器。
 
 ## 运行测试
 
@@ -175,39 +175,48 @@ npm run build
 
 ```
 src/
-├── index.ts          # Cordis 插件入口：注册鉴权路由、fallback 登录墙、webRuntime
+├── index.ts          # Cordis 插件入口：组装下面所有 seam（name='dsh-login'）
 ├── config.ts         # schemastery 配置 schema（password、distIndex、dataDir、sessionTtl 等）
-├── users.ts          # UserStore：用户记录、scrypt 哈希、凭据系统持久化
-├── session.ts        # SessionStore：会话（用户 + 管理员标记）+ TTL 过期，跨重启持久化
-├── ownership.ts      # OwnershipIndex: sessionId → 用户名索引（去抖写 JSON 文件）
-├── hosts.ts          # TrustedHosts: 信任主机白名单（去抖 JSON 持久化）
-├── api-filter.ts     # 纯谓词（AuthUser/USER_ALLOWED/isUserAllowed）
-├── bridge-list-filter.ts  # wire 响应观察：owned 会话闭包 + session/workspace.list 收窄（供桥墙使用）
-├── host-session-access.ts  # 惰性宿主侧会话面（sessionController 优先、typertGateway 兜底），供供给/列表探针
-├── provision.ts      # DefaultWorkspaceProvisioner：按用户沙箱 + registry 工作区 + 种子会话
-├── glue.ts           # 部署侧组合胶水（dshLoginOwnership 服务 + composeDshLoginGuard），见 docs/compose-guard.md
-├── api-bridge-auth.ts  # 共享 /api 桥墙：401 + 方法门 + 静默拒绝 + 响应观察 tee
-├── remote-guard.ts   # option A 隔离：typertGateway RBAC 守卫 + createRemoteIsolation 胶水
-├── dispatch-guard.ts   # dispatch-seam 守卫：准入打标 + 逐用户分发把关 + workspace.follow 逐帧过滤（issue #11）
-├── settings-panel.client.js  # 设置面板浏览器半边（纯 JS）：用户管理/账户分区，主题令牌样式
-├── workspace-setting.ts  # 默认用户工作空间 runtime 开关（继承 BooleanSetting）
-├── boolean-setting.ts  # live + 持久化的 {enabled} 运行时开关，被各管理开关复用
-├── remote-web-ui-compat.ts  # 写入 remote-web-ui 的 enabled+requirePairingForLan+publicBaseUrl（settings 驱动、实时）
-├── capabilities.ts  # 能力发现（deriveCapabilities）+ 读探针分类（isReadProbe）
-├── admin-api.ts      # /api/auth/me + /api/auth/admin/* JSON 路由（设置面板后端）
-├── auth.ts           # Cookie 管理 + 常量时间比较工具
-├── gateway.ts        # 认证网关 fallback（登录墙 + serveStatic + peer-aware 首页渲染 + 旧版 connection.authorizeIndex）
-├── login-api.ts      # POST /api/auth/login + logout + setup
-├── login-page.ts     # 登录页与设置页 HTML
-├── http-json.ts      # readBody/sendJson 工具 + resolveDshHome
-├── root-route.ts     # 在 webserver/request 瀑布上接管 GET/HEAD /（自 0.2.3-alpha.1 起核心自带精确 / 路由）
-├── raw-routes.ts     # raw（非 RPC）路由表 + 匹配：issue #13 上传归属（ownership: sessionId-query）
-└── web-runtime.ts    # webRuntime 接管：LAN 信任 + DSH_WEB_URL
-dist/client.js        # 构建产物浏览器 bundle（npm run build:client）
-scripts/build-client.mjs  # 生成 dist/client.js：设置面板 dsh.client 注册
+├── lib/              # 第 0 层——纯工具，不持有插件状态
+│   ├── auth.ts       # Cookie 管理 + 常量时间比较工具
+│   ├── http-json.ts  # readBody/sendJson 工具 + resolveDshHome
+│   ├── serve-static.ts  # node:http 静态回退（dist 根目录约束，ENOENT→404）
+│   ├── api-filter.ts # wire 放行清单：USER_ALLOWED / ADMIN_ONLY_METHODS / HOST_INTERNAL（299 方法）
+│   ├── raw-routes.ts # raw（非 RPC）路由表 + 匹配：issue #13 上传归属（ownership: sessionId-query）
+│   └── boolean-setting.ts  # live + 持久化的 {enabled} 运行时开关，被各管理开关复用
+├── state/            # 第 1 层——存储与持久化状态
+│   ├── session.ts    # SessionStore：会话（用户 + 管理员标记）+ TTL 过期
+│   ├── users.ts      # UserStore：用户记录、scrypt 哈希、凭据系统持久化
+│   ├── ownership.ts  # OwnershipIndex: sessionId → 用户名索引（去抖写 JSON 文件）
+│   ├── hosts.ts      # TrustedHosts: 信任主机白名单（去抖 JSON 持久化）
+│   ├── workspace-setting.ts  # 默认用户工作空间 runtime 开关（继承 BooleanSetting）
+│   └── provision.ts  # DefaultWorkspaceProvisioner：按用户沙箱 + registry 工作区 + 种子会话
+├── policy/           # 第 2 层——只依赖 lib + state 的纯决策函数
+│   ├── capabilities.ts  # 能力发现（deriveCapabilities）+ 读探针分类
+│   ├── remote-guard.ts  # REMOTE 层隔离守卫（wrapRemoteGateway + createRemoteIsolation）
+│   ├── ui-gate.ts    # 按角色的整 UI 门控：过滤下发的 __DSH_BOOT__ 图
+│   └── bridge-list-filter.ts  # owned 会话闭包 + session/workspace.list 响应收窄
+├── seam/             # 第 3 层——DSH 强制 seam
+│   ├── gateway.ts    # fallback 登录墙 + serveStatic + peer-aware 首页渲染
+│   ├── root-route.ts # 在 webserver/request 瀑布上接管 GET/HEAD /
+│   ├── api-bridge-auth.ts  # 共享 /api 桥墙：401 + raw 门 + 方法门 + 响应观察 tee
+│   ├── dispatch-guard.ts   # 准入打标 + 逐用户分发把关 + workspace.follow 逐帧过滤
+│   ├── web-auth.ts   # connection.authentication provider：cookie → 打标的 owner Peer
+│   ├── host-session-access.ts  # 惰性宿主侧会话面，供供给/列表探针
+│   ├── web-runtime.ts  # webRuntime + webApp 接管：LAN 信任 + DSH_WEB_URL
+│   ├── remote-web-ui-compat.ts  # remote-web-ui settings 兼容（配对绕过、公网主机）
+│   └── glue.ts       # 部署侧组合胶水（dshLoginOwnership 服务）
+├── http/             # 第 4 层——插件自有的 HTTP 路由
+│   ├── login-api.ts  # POST /api/auth/login + logout + setup
+│   ├── admin-api.ts  # /api/auth/me + /api/auth/capabilities + /api/auth/admin/*
+│   └── login-page.ts # 登录页与设置页 HTML
+└── client/
+    └── settings-panel.client.js  # 浏览器半边（纯 JS）：用户管理/账户分区，主题令牌样式
 tests/（25 文件 / 325 用例全绿）
 └── *.spec.ts         # vitest 测试定义
 ```
+
+层目录编码了依赖方向——**`lib ← state ← policy ← seam ← http ← index`**，没有任何反向 import（靠评审而非 lint 保证）。`index.ts` 是唯一的组合根。
 
 ## 许可证
 

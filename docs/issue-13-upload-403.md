@@ -22,9 +22,9 @@ issue 的判断逐条对照代码复核：
 |---|---|---|
 | 浏览器上传**绕过 RPC**，走 raw HTTP | 成立 | `@deepseek-ai/dsh-client-file-upload/lib/client.js` 的 `FileUploadRuntime.upload()`：`if (!(data instanceof Uint8Array))` → `postRaw()`；只有 `Uint8Array` 才走 `ctx.remote.fileUploads.upload(...)`。`uploadImage()` 永远走 raw |
 | raw 客户端用 **application/octet-stream** + query `sessionId` | 成立 | `postRaw` 拼 `\`${FILE_UPLOAD_ROUTE}?${query}\``（`FILE_UPLOAD_ROUTE` = `api/session/uploadFileBinary`），header `content-type: application/octet-stream`；host 侧 `handleFileUploadHttp` 只接受该 content-type，从 query 读 `sessionId`/`name`/`mediaType` |
-| wall 把它映射成 `session.uploadFileBinary`，而 `USER_ALLOWED` 里只有 RPC 名 `fileUploads.upload` | 成立 | `src/api-bridge-auth.ts` 的 `endpointFromUrl()` 把 `/api/session/uploadFileBinary` 规范化成 `session.uploadFileBinary`；`src/api-filter.ts` 的 `USER_ALLOWED` 无此名 → 普通用户被拒 |
+| wall 把它映射成 `session.uploadFileBinary`，而 `USER_ALLOWED` 里只有 RPC 名 `fileUploads.upload` | 成立 | `src/seam/api-bridge-auth.ts` 的 `endpointFromUrl()` 把 `/api/session/uploadFileBinary` 规范化成 `session.uploadFileBinary`；`src/lib/api-filter.ts` 的 `USER_ALLOWED` 无此名 → 普通用户被拒 |
 | 被拒时是 **plain 403**（不是 quiet envelope） | 成立 | 拒绝路径 `denyQuiet()` 需要 body 是 `{ type: 'client-request', rpcId }`；raw body 是二进制，读不出 rpcId → 回退 `deny403()`，`text/plain` 403 `forbidden`。客户端只看 status，于是报 transport failure |
-| admin 不受影响 | 成立 | wall 在 admin 分支直接 `return next()`（`src/api-bridge-auth.ts` 内 `if (user.isAdmin) ...`），不经过 allow-list |
+| admin 不受影响 | 成立 | wall 在 admin 分支直接 `return next()`（`src/seam/api-bridge-auth.ts` 内 `if (user.isAdmin) ...`），不经过 allow-list |
 | **上游 raw 路由不校验 sessionId 归属**，直接加白名单会允许跨用户写入 | 成立 | `@deepseek-ai/dsh-client-file-upload/lib/index.js` 的 `handleFileUploadHttp` → `uploadStream` → `resolveAgent(sessionId)` = `ctx.agents.get(sessionId) ?? resolver(sessionId)`；resolver 由 `@deepseek-ai/dsh-api-session-controller` 注册为 `sessionId => agents.resolveAgent(sessionId)`。任何已认证调用者都能指定任意 sessionId |
 
 第二半是这次修复的真正约束：**不能只把 `session.uploadFileBinary` 塞进 `USER_ALLOWED`**。那样普通用户能上传了，但也能往别人的会话里写文件（跨用户写）。
@@ -38,10 +38,10 @@ issue 的判断逐条对照代码复核：
 
 ## Fix
 
-新增 `src/raw-routes.ts`（raw 路由表 + 匹配器），wall 在 allow-list 判定**之前**处理 raw 路由：
+新增 `src/lib/raw-routes.ts`（raw 路由表 + 匹配器），wall 在 allow-list 判定**之前**处理 raw 路由：
 
 ```ts
-// src/api-bridge-auth.ts（非 admin、POST、已认证之后）
+// src/seam/api-bridge-auth.ts（非 admin、POST、已认证之后）
 const raw = matchRawRoute(request.url, request.method)
 if (raw !== undefined) {
   if (raw.sessionId === undefined) { denyRaw(response, 400, 'invalid-arguments', 'sessionId is required'); return }
@@ -70,6 +70,6 @@ if (raw !== undefined) {
 
 ## Remaining risks / 不在本次范围
 
-- **GET raw 路由仍未按归属校验**（`/api/file`、plugin detail-file、session-log export 等）：wall 只在 POST 上做 identity/授权，GET 规则放进表里也不会生效；`/api/file` 接受任意绝对路径、`/api/session/uploadFileBinary` 之外的 raw 路由需要单独审计。已在 `src/raw-routes.ts` 头部与 `api-bridge-auth.ts` 的边界清单里写明。
+- **GET raw 路由仍未按归属校验**（`/api/file`、plugin detail-file、session-log export 等）：wall 只在 POST 上做 identity/授权，GET 规则放进表里也不会生效；`/api/file` 接受任意绝对路径、`/api/session/uploadFileBinary` 之外的 raw 路由需要单独审计。已在 `src/lib/raw-routes.ts` 头部与 `api-bridge-auth.ts` 的边界清单里写明。
 - **sidecar fail-closed**：`ownership.json` 丢失/损坏时普通用户的 raw 上传也会被拒（与列表过滤、调度守卫一致，admin 不受影响）；这是既有语义，不在本 issue 修复范围。
 - 归属判定的时序：默认工作空间 provisioner 是 fire-and-forget，首次页面加载时它可能还没 seed 完 session；但上传总是发生在用户已经进入某个会话之后（该 session 已由 record tee 记录），故不影响真实路径。

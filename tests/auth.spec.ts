@@ -5,7 +5,7 @@ import {
   extractSessionToken,
   buildCookieHeader,
   buildClearCookieHeader,
-} from '../src/auth.ts'
+} from '../src/lib/auth.ts'
 
 describe('verifyPassword', () => {
   it('returns true for matching strings', () => {

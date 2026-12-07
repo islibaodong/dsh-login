@@ -1,5 +1,8 @@
 # Module Map
 
+Paths are repo-relative under `src/`, grouped by layer (2026-12-07 refactor):
+`lib/` ← `state/` ← `policy/` ← `seam/` ← `http/` ← `index.ts`, plus `client/`.
+
 ## src/index.ts
 - Plugin entry. `apply()`: wires SessionStore, UserStore, OwnershipIndex,
   credentialRef, all routes + fallback + the connection child plugin via
@@ -9,7 +12,7 @@
   `installAdmitShadow(fork.connection)` + `installDispatchShadows` on
   `typertGateway`. Teardown flushes pending ownership writes.
 
-## src/dispatch-guard.ts (issue #11)
+## src/seam/dispatch-guard.ts (issue #11)
 - Streaming-method isolation at the dispatch seam (the bridge wall only sees
   HTTP POST; streams ride `/api/remote.mux` whose upgrade has no per-request
   hook, and every dsh-login browser shares upstream's owner-principal
@@ -42,7 +45,7 @@
   (default 604800), `enabled`, `takeOverWebRuntime` (default true),
   `trustedHosts`.
 
-## src/users.ts
+## src/state/users.ts
 - `UserStore`: user records (`username/hash/salt/isAdmin/createdAt/lastLoginAt?`
   /`disabled?`) persisted as JSON in the DSH credentials system (ref
   `${password}_USERS`). scrypt hashing (per-user salt, timing-safe compare).
@@ -50,18 +53,18 @@
   /touchLastLogin (stamps epoch ms; no-op for unknown users)/setPassword
   /setDisabled/remove. Username pattern `[a-zA-Z0-9_-]{1,32}`.
 
-## src/session.ts
+## src/state/session.ts
 - `SessionStore`: in-memory Map of 32-byte hex tokens with TTL; Session
   carries `user` + `isAdmin`. Lost on restart. Methods:
   create/verify/revoke/cleanup.
 
-## src/ownership.ts
+## src/state/ownership.ts
 - `OwnershipIndex`: sessionId → username sidecar. In-memory map authoritative;
   debounced (200ms) JSON write to `<dataDir>/ownership.json`. Fail-closed
   load (corrupt/absent → empty). Methods: record/lookup/has/knownUsernames/
   entries/flush.
 
-## src/api-filter.ts
+## src/lib/api-filter.ts
 - `USER_ALLOWED` physical allow-list + `isUserAllowed` (exact RpcMethodMap
   keys). Surface unchanged since alpha.3 (rc.1 added none): `terminal.attach`
   (bidirectional stream; the removed
@@ -98,12 +101,12 @@ browser calls; the dispatch seam is the effective hook.
   `agentPresets`) wholesale, forbids `llm.discoverModels` + host directory
   dialogs, filters event streams. Admin gets the raw proxy.
 
-## src/api-bridge-auth.ts (issue #13 update)
+## src/seam/api-bridge-auth.ts (issue #13 update)
 - `createApiBridgeAuth(deps)` → `connection/request` waterfall listener (DSH
   ≥ 0.1.6-alpha.2). Flow: cookie verify (401) → `store.cleanup()` → POST-only
   gate → admin short-circuit (record-only tee on `RECORD_METHODS`, then `next`)
   → provisioner fire-and-forget → **raw-route gate** (`matchRawRoute`,
-  `src/raw-routes.ts`: owned `sessionId` query or JSON denial) → wire allow-list
+  `src/lib/raw-routes.ts`: owned `sessionId` query or JSON denial) → wire allow-list
   (`USER_ALLOWED`; unknown→`onUnknownMethod`, then quiet envelope/403) →
   FILTER/RECORD tee → `next`. Helpers: `endpointFromUrl` (dotted wire name),
   `deny403`, `denyQuiet` (rpcId echo, ≤1 MiB body), `denyRaw` (JSON failure
@@ -113,7 +116,7 @@ browser calls; the dispatch seam is the effective hook.
   methods, so they must never be in `USER_ALLOWED` nor trip the stale-allow-list
   warning.
 
-## src/raw-routes.ts (issue #13)
+## src/lib/raw-routes.ts (issue #13)
 - `RAW_ROUTES` table + `matchRawRoute(url, method)` → `{ rule, sessionId }`.
   Currently one entry: `POST /api/session/uploadFileBinary` with ownership
   `'sessionId-query'` (the browser's binary upload path: every non-`Uint8Array`
@@ -126,7 +129,7 @@ browser calls; the dispatch seam is the effective hook.
   wall only enforces identity on POSTs today; their authorization needs a
   separate audit.
 
-## src/bridge-list-filter.ts
+## src/policy/bridge-list-filter.ts
 - `probeOwnedSessionIds(username, ownership, gateway)`: `session.list` snapshot
   → sidecar direct entries + `parentSessionId` lineage closure
   (`ownedSessionClosure`), records newly attributed children;
@@ -148,7 +151,7 @@ browser calls; the dispatch seam is the effective hook.
 - Browser half: re-exports the shipped `@deepseek-ai/dsh-client-connection`
   client verbatim (protocol unchanged; cookie rides along).
 
-## src/admin-api.ts
+## src/http/admin-api.ts
 - `createAdminRoutes`: GET `/api/auth/me` (admins also get `usersSidebarVisible`);
   GET/POST `/api/auth/admin/users` (list / create); POST
   `/api/auth/admin/users/password`; POST `/api/auth/admin/users/disable`;
@@ -159,23 +162,23 @@ browser calls; the dispatch seam is the effective hook.
   8KB body cap; webserver registers (kind,path) pairs, so GET/POST dispatch
   inside handlers. No `/admin` HTML page — the settings panel owns the UI.
 
-## src/http-json.ts
+## src/lib/http-json.ts
 - `readBody` (8KB default cap), `sendJson`, `resolveDshHome` (`DSH_HOME` env
   else `~/.dsh`).
 
-## src/auth.ts
+## src/lib/auth.ts
 - `COOKIE_NAME='dsh_session'`; `verifyPassword` (timingSafeEqual),
   `extractSessionToken` (cookie parsing), `buildCookieHeader` /
   `buildClearCookieHeader` (HttpOnly, SameSite=Strict).
 
-## src/gateway.ts
+## src/seam/gateway.ts
 - `createGatewayHandler`: fallback handler. Non-GET/HEAD → 405; no/invalid
   session → 302 `/login`; else `serveStatic` + `webServer.renderIndex(html,
   peer)` with the admitted peer (PR #12: DSH 0.2.2 index-inject listeners read
   `peer.principal`; the owner snapshot is just `{type:'baseline',owner:true}` —
   roles stay plugin-gated). Falls back to `applyIndexTaps` on old DSH.
 
-## src/root-route.ts (0.3.20)
+## src/seam/root-route.ts (0.3.20)
 - `isRootRequest(request)` + `createRootRouteListener(gateway)`. Since DSH
   0.2.3-alpha.1 core (`remote-connection`) registers an exact `/` route, the
   fallback never sees `/` any more; the listener claims **GET/HEAD `/` with no
@@ -184,17 +187,17 @@ browser calls; the dispatch seam is the effective hook.
   `302 /login` or the peer-rendered index. `/?token=…` stays with the native
   `authentication-token` listener. Spec: `tests/root-route.spec.ts`.
 
-## src/login-api.ts
+## src/http/login-api.ts
 - POST `/api/auth/login`: JSON `{username,password}` vs UserStore → session
   cookie (401 invalid; 500 while no users exist). POST `/api/auth/logout`:
   revoke + clear cookie. POST `/api/auth/setup`: only while `users.isEmpty()`
   (else 403); creates the forced-admin account and logs it in.
 
-## src/login-page.ts
+## src/http/login-page.ts
 - `renderLoginPage()` / `renderSetupPage()`: self-contained HTML (inline
   CSS/JS, DSH dark theme).
 
-## src/settings-panel.client.js
+## src/client/settings-panel.client.js
 - Settings-panel browser half (plain JS, appended verbatim to
   `dist/client.js`): a wrapper factory that materializes the re-stamped
   connection client (`@islibaodong/dsh-login/connection`, same-bundle
@@ -225,7 +228,7 @@ browser calls; the dispatch seam is the effective hook.
   `--dsw-alias-*` theme tokens (auto light/dark), style tag pre-tagged
   data-plugin/data-plugin-css and deduped.
 
-## src/web-runtime.ts
+## src/seam/web-runtime.ts
 - `resolveLanTrust` (LAN IPv4 literals when bound 0.0.0.0 + extras),
   `resolveDistIndex` (require.resolve dsh-web-frontend dist), `advertisedUrl`
   (feature-detects `webServer.getOrigin()` (alpha.3+) in try/catch, falls back
@@ -243,7 +246,7 @@ browser calls; the dispatch seam is the effective hook.
   then appends the settings-panel wrapper registration under the package id.
   Run via `npm run build:client` after upgrading
   `@deepseek-ai/dsh-client-connection` or editing
-  `src/settings-panel.client.js`.
+  `src/client/settings-panel.client.js`.
 
 ## tests/
 - `session/auth/login-page/login-api/gateway/plugin-entry/users/ownership/

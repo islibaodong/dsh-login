@@ -14,7 +14,7 @@
  * user (each dsh-login user acts inside their own agent subtree → ownership
  * sidecar). A test supplies deterministic callbacks.
  */
-import { USER_ALLOWED } from './api-filter.ts'
+import { USER_ALLOWED } from '../lib/api-filter.ts'
 
 /** The live Remote-invocation request shape (structurally, from typertGateway). */
 export interface RemoteInvokeRequest {

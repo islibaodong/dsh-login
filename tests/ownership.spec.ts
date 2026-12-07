@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { OwnershipIndex } from '../src/ownership.ts'
+import { OwnershipIndex } from '../src/state/ownership.ts'
 import { tmpFile } from './helpers.ts'
 
 describe('OwnershipIndex', () => {

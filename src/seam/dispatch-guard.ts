@@ -49,13 +49,13 @@
  */
 
 import type { IncomingMessage } from 'node:http'
-import { extractSessionToken } from './auth.ts'
-import type { SessionStore } from './session.ts'
-import type { OwnershipIndex } from './ownership.ts'
-import { classifyWireMethod } from './api-filter.ts'
-import { collectIds, GUARDED_ID_FIELDS } from './remote-guard.ts'
-import { probeOwnedSessionIds } from './bridge-list-filter.ts'
-import type { SessionListSource } from './bridge-list-filter.ts'
+import { extractSessionToken } from '../lib/auth.ts'
+import type { SessionStore } from '../state/session.ts'
+import type { OwnershipIndex } from '../state/ownership.ts'
+import { classifyWireMethod } from '../lib/api-filter.ts'
+import { collectIds, GUARDED_ID_FIELDS } from '../policy/remote-guard.ts'
+import { probeOwnedSessionIds } from '../policy/bridge-list-filter.ts'
+import type { SessionListSource } from '../policy/bridge-list-filter.ts'
 
 /** Remote event endpoints (packages/api/gateway/src/stream-protocol.ts). */
 export const REMOTE_EVENT_STREAM_ENDPOINT = '$events'

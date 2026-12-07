@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_HOST_LENGTH, canonicalAuthority, isBareAuthority, TrustedHosts } from '../src/hosts.ts'
+import { MAX_HOST_LENGTH, canonicalAuthority, isBareAuthority, TrustedHosts } from '../src/state/hosts.ts'
 
 const dirs: string[] = []
 let fileCounter = 0

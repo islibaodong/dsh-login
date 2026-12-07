@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { wrapRemoteGateway, createRemoteIsolation, type RemoteGateway, type RemoteInvokeRequest } from '../src/remote-guard.ts'
+import { wrapRemoteGateway, createRemoteIsolation, type RemoteGateway, type RemoteInvokeRequest } from '../src/policy/remote-guard.ts'
 
 function fakeGateway(): RemoteGateway & { calls: RemoteInvokeRequest[] } {
   const calls: RemoteInvokeRequest[] = []

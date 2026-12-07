@@ -1,8 +1,8 @@
 # 组合 REMOTE 层隔离守卫（部署侧，option A/B）
 
 > 面向部署方的一页文档：把 dsh-login 的按用户 REMOTE 层守卫组合进原生 `typertGateway`。
-> 这是 0.3.0 交付的部署胶水的使用说明 + 验收清单。代码见 `src/glue.ts`（从宿主 bundle 导出），
-> 守卫本体见 `src/remote-guard.ts`，背景与验收矩阵见 [`docs/verify-option-A.md`](./verify-option-A.md) §B。
+> 这是 0.3.0 交付的部署胶水的使用说明 + 验收清单。代码见 `src/seam/glue.ts`（从宿主 bundle 导出），
+> 守卫本体见 `src/policy/remote-guard.ts`，背景与验收矩阵见 [`docs/verify-option-A.md`](./verify-option-A.md) §B。
 
 ## 为什么需要这一步
 
@@ -130,5 +130,5 @@ fail-closed）。`owns(id)`：管理员恒真；否则 `lookup(id) === resolveUs
   `dshLoginOwnership`（0.3.0+）、组合行晚于 dsh-login 运行，以及 connection 行消费的是
   包装后的网关实例。
 - **升级 DSH 后守卫接口不完整** ——`wrapRemoteGateway` 只覆写 `invoke`/`stream` 并转发其余
-  成员；若上游给网关新增了**分发语义**的方法（历史上没有），需要同步扩展 `src/remote-guard.ts`
+  成员；若上游给网关新增了**分发语义**的方法（历史上没有），需要同步扩展 `src/policy/remote-guard.ts`
   的覆写面。

@@ -10,8 +10,8 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import HttpServer from '@deepseek-ai/dsh-host-webserver'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { MemoryCredentials } from './memory-credentials.ts'
-import { SessionStore } from '../src/session.ts'
-import { createGatewayHandler } from '../src/gateway.ts'
+import { SessionStore } from '../src/state/session.ts'
+import { createGatewayHandler } from '../src/seam/gateway.ts'
 import type { Config } from '../src/config.ts'
 
 let root: string | undefined

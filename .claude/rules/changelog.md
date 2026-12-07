@@ -1,3 +1,29 @@
+## 2026-12-07 — 源码分层重构：31 个平铺 src 文件归入 6 个层目录（行为零变更，未发版）
+
+**起因**：`src/` 的 31 个文件全部平铺在同一层，除 `index.ts` 外看不出依赖方向；维护者要求「重新对仓库代码进行分层分包」。
+
+**范围**：单包内部分层——不拆 npm workspace、不改包边界、不提升版本、不发布；客户端半边保持单文件，只移动位置。
+
+**层级**（依赖方向 `lib ← state ← policy ← seam ← http ← index`；按现有 import 图逐条核对，无反向边、无环）：
+- `src/lib/`（纯工具）：`auth`、`http-json`、`serve-static`、`api-filter`、`raw-routes`、`boolean-setting`
+- `src/state/`（存储）：`session`、`users`、`ownership`、`hosts`、`workspace-setting`、`provision`
+- `src/policy/`（决策函数）：`capabilities`、`remote-guard`、`ui-gate`、`bridge-list-filter`
+- `src/seam/`（强制 seam）：`api-bridge-auth`、`dispatch-guard`、`web-auth`、`host-session-access`、`gateway`、`root-route`、`web-runtime`、`remote-web-ui-compat`、`glue`
+- `src/http/`（插件自有路由）：`login-api`、`admin-api`、`login-page`
+- `src/client/`：`settings-panel.client.js`（不拆分）
+- 根目录：`index.ts`、`config.ts`
+
+**改动**（逻辑零改动）：
+- 31 个文件 `git mv` 到上述目录；`src/` 与 `tests/` 共 **119 处**相对 import 按新位置重写（保留显式 `.ts` 后缀）。
+- `scripts/build-client.mjs` 的源路径 → `src/client/settings-panel.client.js`（含头注释）；`scripts/verify-imports.mjs` 改为**递归**遍历 `src/**/*.ts`（去掉已无意义的 `connection.ts` 排除），现输出 30 个模块 `ok`。
+- `tests/runner.mjs`（CI 的旧单测冒烟）三处 `../src/*` 改为分层路径；`tests/settings-panel.client.spec.ts` 的源文件字面路径同步。
+- 文档路径同步：README.md / README.zh.md（项目结构树重写为分层树 + 依赖方向说明）、CLAUDE.md、`.claude/rules/{architecture,modules,api,gotchas}.md`、`docs/{compose-guard,issue-13-upload-403,role-based-ui-gating}.md`。历史记录保持原样（本 changelog、`docs/adapt-*.md`、`src/connection.ts` 一类旧路径）。
+- `package.json` 无需改动：`files: ["src"]` 自动带上子目录，`exports: {"./src/*": "./src/*"}` 是通配子路径。
+
+**验证**：`vitest run` **25 files / 325 tests green**（与重构前基线一致，Node 24.22.3）；`verify:imports` 30/30 ok；`npm run build` 通过；`dist/client.js` SHA-256 与重构前**完全相同**（`04ca03c1…`），`dist/index.js` 与 `.map` 仅 esbuild 模块路径注释 / `sources` 变化（31 行纯路径 diff）。
+
+**未做**：无版本号变更、无 npm 发布、无行为变化。
+
 ## 2026-12-05 (scheduled watch) — no new DSH release after 0.2.3-alpha.3; 0.3.22 stays current; wire 299 and 25/325 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-05T04:00:01.341Z` / `12:00:01 +0800`).
@@ -3760,4 +3786,122 @@ a1db200 chore: ignore tooling config and scratch files
 5f7b64b docs: sync READMEs with released 0.2.0 state + lockfile deps cleanup
 87920be chore: gitignore npm artifacts (env + recovery codes); record 0.2.0 publish
 31feecd chore(release): 0.2.0 — retarget peerDependencies to DSH >= 0.1.5-alpha.1
+```
+
+### Session ended at 10:47
+
+**Git diff:**
+```
+ .claude/rules/changelog.md | 2 ++
+ 1 file changed, 2 insertions(+)
+```
+
+**Recent commits:**
+```
+c6a59a1 docs(watch): record the 2026-12-05 check - no new DSH release after alpha.3; 0.3.22 current; wire 299 re-verified; no adaptation, no publish
+b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check is platform-neutral
+326647b release: 0.3.22 - fix issue #13: raw upload route gated by session ownership
+75d124b docs(watch): record the 2026-12-03 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
+c8aedae docs(watch): record the 2026-12-02 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
+```
+
+### Session ended at 11:50
+
+**Git diff:**
+```
+ .claude/rules/changelog.md | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+```
+
+**Recent commits:**
+```
+c6a59a1 docs(watch): record the 2026-12-05 check - no new DSH release after alpha.3; 0.3.22 current; wire 299 re-verified; no adaptation, no publish
+b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check is platform-neutral
+326647b release: 0.3.22 - fix issue #13: raw upload route gated by session ownership
+75d124b docs(watch): record the 2026-12-03 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
+c8aedae docs(watch): record the 2026-12-02 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
+```
+
+### Session ended at 14:53
+
+**Git diff:**
+```
+ .claude/rules/api.md                      |  6 +++---
+ .claude/rules/architecture.md             | 11 +++++++----
+ .claude/rules/changelog.md                | 62 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ .claude/rules/gotchas.md                  | 10 +++++-----
+ .claude/rules/modules.md                  | 41 ++++++++++++++++++++++-------------------
+ README.md                                 | 80 +++++++++++++++++++++++++++++++++++++++++++++-----------------------------------
+ README.zh.md                              | 83 ++++++++++++++++++++++++++++++++++++++++++++++-------------------------------------
+ dist/index.js                             | 58 +++++++++++++++++++++++++++++-----------------------------
+ dist/index.js.map                         |  4 ++--
+ docs/compose-guard.md                     |  6 +++---
+ docs/issue-13-upload-403.md               | 10 +++++-----
+ docs/role-based-ui-gating.md              | 52 ++++++++++++++++++++++++++--------------------------
+ scripts/build-client.mjs                  |  4 ++--
+ scripts/verify-imports.mjs                | 23 +++++++++++++++++------
+ src/{ => client}/settings-panel.client.js |  0
+ src/{ => http}/admin-api.ts               | 20 ++++++++++----------
+ src/{ => http}/login-api.ts               | 10 +++++-----
+ src/{ => http}/login-page.ts              |  0
+ src/index.ts                              | 52 ++++++++++++++++++++++++++--------------------------
+ src/{ => lib}/api-filter.ts               |  0
+ src/{ => lib}/auth.ts                     |  0
+ src/{ => lib}/boolean-setting.ts          |  0
+ src/{ => lib}/http-json.ts                |  0
+ src/{ => lib}/raw-routes.ts               |  0
+ src/{ => lib}/serve-static.ts             |  0
+ src/{ => policy}/bridge-list-filter.ts    |  2 +-
+ src/{ => policy}/capabilities.ts          |  4 ++--
+ src/{ => policy}/remote-guard.ts          |  2 +-
+ src/{ => policy}/ui-gate.ts               |  0
+ src/{ => seam}/api-bridge-auth.ts         | 12 ++++++------
+ src/{ => seam}/dispatch-guard.ts          | 14 +++++++-------
+ src/{ => seam}/gateway.ts                 | 10 +++++-----
+ src/{ => seam}/glue.ts                    |  4 ++--
+ src/{ => seam}/host-session-access.ts     |  6 +++---
+ src/{ => seam}/remote-web-ui-compat.ts    |  0
+ src/{ => seam}/root-route.ts              |  0
+ src/{ => seam}/web-auth.ts                |  4 ++--
+ src/{ => seam}/web-runtime.ts             |  0
+ src/{ => state}/hosts.ts                  |  0
+ src/{ => state}/ownership.ts              |  0
+ src/{ => state}/provision.ts              |  0
+ src/{ => state}/session.ts                |  0
+ src/{ => state}/users.ts                  |  0
+ src/{ => state}/workspace-setting.ts      |  2 +-
+ tests/admin-api.spec.ts                   | 14 +++++++-------
+ tests/api-bridge-auth.spec.ts             |  6 +++---
+ tests/auth.spec.ts                        |  2 +-
+ tests/capabilities.spec.ts                |  4 ++--
+ tests/dispatch-guard.spec.ts              | 10 +++++-----
+ tests/gateway.spec.ts                     |  4 ++--
+ tests/hosts.spec.ts                       |  2 +-
+ tests/login-api.spec.ts                   | 10 +++++-----
+ tests/login-page.spec.ts                  |  2 +-
+ tests/ownership.spec.ts                   |  2 +-
+ tests/provision.spec.ts                   |  4 ++--
+ tests/raw-routes.spec.ts                  |  6 +++---
+ tests/remote-guard.spec.ts                |  2 +-
+ tests/remote-web-ui-compat.spec.ts        |  2 +-
+ tests/root-route.spec.ts                  |  2 +-
+ tests/runner.mjs                          |  6 +++---
+ tests/session.spec.ts                     |  2 +-
+ tests/settings-panel.client.spec.ts       |  4 ++--
+ tests/ui-gate.spec.ts                     |  8 ++++----
+ tests/users.spec.ts                       |  2 +-
+ tests/web-auth.spec.ts                    |  6 +++---
+ tests/web-runtime.spec.ts                 |  2 +-
+ tests/wire-surface.spec.ts                |  2 +-
+ tests/workspace-setting.spec.ts           |  2 +-
+ 68 files changed, 398 insertions(+), 300 deletions(-)
+```
+
+**Recent commits:**
+```
+c6a59a1 docs(watch): record the 2026-12-05 check - no new DSH release after alpha.3; 0.3.22 current; wire 299 re-verified; no adaptation, no publish
+b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check is platform-neutral
+326647b release: 0.3.22 - fix issue #13: raw upload route gated by session ownership
+75d124b docs(watch): record the 2026-12-03 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
+c8aedae docs(watch): record the 2026-12-02 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
 ```

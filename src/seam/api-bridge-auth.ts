@@ -67,18 +67,18 @@
  *   the closing note in raw-routes.ts.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { extractSessionToken } from './auth.ts'
-import type { SessionStore } from './session.ts'
-import type { OwnershipIndex } from './ownership.ts'
-import { USER_ALLOWED, isKnownWireMethod } from './api-filter.ts'
-import { matchRawRoute } from './raw-routes.ts'
+import { extractSessionToken } from '../lib/auth.ts'
+import type { SessionStore } from '../state/session.ts'
+import type { OwnershipIndex } from '../state/ownership.ts'
+import { USER_ALLOWED, isKnownWireMethod } from '../lib/api-filter.ts'
+import { matchRawRoute } from '../lib/raw-routes.ts'
 import {
   FILTER_METHODS,
   RECORD_METHODS,
   filterSessionItemsValue,
   filterWorkspaceListValue,
   recordOwnershipFromResponse,
-} from './bridge-list-filter.ts'
+} from '../policy/bridge-list-filter.ts'
 
 /** The `connection/request` waterfall listener shape (DSH ≥ 0.1.6-alpha.2). */
 export type ApiBridgeAuthListener = (

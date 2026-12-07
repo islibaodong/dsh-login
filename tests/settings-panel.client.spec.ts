@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * Functional smoke of the settings-panel client half
- * (src/settings-panel.client.js): the plain-JavaScript factory is evaluated
+ * (src/client/settings-panel.client.js): the plain-JavaScript factory is evaluated
  * against a stub module table (React + primitives), the returned plugin is
  * applied over a fake Cordis context with a stubbed /api/auth/me fetch, and
  * the registered settings-section component renders an element tree for both
@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
  * section in a dependency fiber once slots + locale exist.
  */
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)))
-const source = readFileSync(join(repoRoot, 'src/settings-panel.client.js'), 'utf8')
+const source = readFileSync(join(repoRoot, 'src/client/settings-panel.client.js'), 'utf8')
 
 /** Evaluate the panel source as a function expression, the way the bundle does. */
 const factory = new Function(`return (${source})`)() as (require: (spec: string) => unknown) => {

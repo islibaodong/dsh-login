@@ -27,8 +27,8 @@
  * composition are not attributable and must be re-created or backfilled.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { createRemoteIsolation, wrapRemoteGateway, type GuardUser, type OwnedPredicate, type RemoteGateway, type UserResolver, type WrappedRemoteGateway } from './remote-guard.ts'
-import type { OwnershipIndex } from './ownership.ts'
+import { createRemoteIsolation, wrapRemoteGateway, type GuardUser, type OwnedPredicate, type RemoteGateway, type UserResolver, type WrappedRemoteGateway } from '../policy/remote-guard.ts'
+import type { OwnershipIndex } from '../state/ownership.ts'
 
 /** Cordis service key under which dsh-login publishes its ownership sidecar. */
 export const DSH_LOGIN_OWNERSHIP_SERVICE = 'dshLoginOwnership'

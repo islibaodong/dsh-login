@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteWebUiCompat, applyWithRetry, REMOTE_WEB_UI_NAMESPACE } from '../src/remote-web-ui-compat.ts'
+import { RemoteWebUiCompat, applyWithRetry, REMOTE_WEB_UI_NAMESPACE } from '../src/seam/remote-web-ui-compat.ts'
 
 /** A minimal fake SettingsProvider.update capturing the namespace + patch. */
 function fakeSettings(updateImpl?: (ns: string, patch: unknown) => Promise<void> | void) {

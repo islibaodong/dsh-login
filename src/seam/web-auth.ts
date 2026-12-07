@@ -30,9 +30,9 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { extractSessionToken } from './auth.ts'
+import { extractSessionToken } from '../lib/auth.ts'
 import { tagPeer, type PeerUser } from './dispatch-guard.ts'
-import type { SessionStore } from './session.ts'
+import type { SessionStore } from '../state/session.ts'
 
 /** Request headers as either the Fetch `Headers` or a node:http record. */
 export type HeaderSource = Headers | Readonly<Record<string, string | readonly string[] | undefined>>

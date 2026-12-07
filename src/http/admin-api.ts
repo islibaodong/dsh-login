@@ -10,16 +10,16 @@
  */
 import type { ServerResponse, IncomingMessage } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import type { Session, SessionStore } from './session.ts'
-import type { UserStore } from './users.ts'
-import { MAX_HOST_LENGTH, isBareAuthority } from './hosts.ts'
-import type { TrustedHosts } from './hosts.ts'
-import { readBody, sendJson } from './http-json.ts'
-import { extractSessionToken } from './auth.ts'
-import type { DefaultWorkspaceSetting } from './workspace-setting.ts'
-import type { BooleanSetting } from './boolean-setting.ts'
-import type { CompatApplyResult } from './remote-web-ui-compat.ts'
-import { deriveCapabilities } from './capabilities.ts'
+import type { Session, SessionStore } from '../state/session.ts'
+import type { UserStore } from '../state/users.ts'
+import { MAX_HOST_LENGTH, isBareAuthority } from '../state/hosts.ts'
+import type { TrustedHosts } from '../state/hosts.ts'
+import { readBody, sendJson } from '../lib/http-json.ts'
+import { extractSessionToken } from '../lib/auth.ts'
+import type { DefaultWorkspaceSetting } from '../state/workspace-setting.ts'
+import type { BooleanSetting } from '../lib/boolean-setting.ts'
+import type { CompatApplyResult } from '../seam/remote-web-ui-compat.ts'
+import { deriveCapabilities } from '../policy/capabilities.ts'
 
 /** Shared dependencies for the admin routes. */
 export interface AdminDeps {

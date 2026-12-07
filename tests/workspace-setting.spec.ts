@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { DefaultWorkspaceSetting } from '../src/workspace-setting.ts'
+import { DefaultWorkspaceSetting } from '../src/state/workspace-setting.ts'
 
 const dirs: string[] = []
 let fileCounter = 0

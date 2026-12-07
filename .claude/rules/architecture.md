@@ -8,11 +8,14 @@ authenticated sessions.
 > `/api` carrier any more. The shipped `connection` row stays **ENABLED** and
 > owns `/api` transport + its browser-session auth; dsh-login composes the login
 > wall, the `apiBridgeAuth` wall on the shared `/api` bridge
-> (`src/api-bridge-auth.ts`) and capability discovery on top of the native
+> (`src/seam/api-bridge-auth.ts`) and capability discovery on top of the native
 > stack. `src/connection.ts` / `src/connection.client.ts` no longer exist.
 
 ## Folder Map
-- `src/` — plugin source (15 files, entry `src/index.ts`)
+- `src/` — plugin source, layered by dependency direction: `lib/` (pure helpers) ←
+  `state/` (stores) ← `policy/` (decision functions) ← `seam/` (enforcement seams) ←
+  `http/` (own routes) ← `index.ts`; plus `client/` (browser half) and `config.ts`
+  (schema). 31 files, entry `src/index.ts`
 - `scripts/build-client.mjs` — regenerates `dist/client.js` (browser bundle)
 - `dist/client.js` — shipped browser client (re-stamped copy of the shipped
   connection client bundle)
@@ -38,8 +41,8 @@ authenticated sessions.
 4. ~~Mounts the connection child plugin: `/api` prefix route + WS upgrades~~ —
    **removed in option A (2026-10-02):** the native `connection` row owns `/api`.
    dsh-login's `/api` presence is now the `apiBridgeAuth` wall
-   (`src/api-bridge-auth.ts`, 401 without a session) plus the remote-layer
-   isolation guard (`src/remote-guard.ts`, `wrapRemoteGateway` /
+   (`src/seam/api-bridge-auth.ts`, 401 without a session) plus the remote-layer
+   isolation guard (`src/policy/remote-guard.ts`, `wrapRemoteGateway` /
    `createRemoteIsolation`). Teardown still flushes the ownership file.
 5. On first use (no users) `/login` shows the admin-bootstrap setup form;
    `POST /api/auth/setup` creates the forced-admin account

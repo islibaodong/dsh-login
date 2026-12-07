@@ -9,9 +9,9 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import HttpServer from '@deepseek-ai/dsh-host-webserver'
 import { MemoryCredentials } from './memory-credentials.ts'
-import { SessionStore } from '../src/session.ts'
-import { OwnershipIndex } from '../src/ownership.ts'
-import { createApiBridgeAuth, type ApiBridgeAuthDeps } from '../src/api-bridge-auth.ts'
+import { SessionStore } from '../src/state/session.ts'
+import { OwnershipIndex } from '../src/state/ownership.ts'
+import { createApiBridgeAuth, type ApiBridgeAuthDeps } from '../src/seam/api-bridge-auth.ts'
 import * as DshLogin from '../src/index.ts'
 
 /**

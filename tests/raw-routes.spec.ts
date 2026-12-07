@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { endpointFromUrl } from '../src/api-bridge-auth.ts'
-import { WIRE_SURFACE, isKnownWireMethod, isUserAllowed } from '../src/api-filter.ts'
-import { RAW_ROUTES, matchRawRoute } from '../src/raw-routes.ts'
+import { endpointFromUrl } from '../src/seam/api-bridge-auth.ts'
+import { WIRE_SURFACE, isKnownWireMethod, isUserAllowed } from '../src/lib/api-filter.ts'
+import { RAW_ROUTES, matchRawRoute } from '../src/lib/raw-routes.ts'
 
 describe('raw route table (issue #13)', () => {
   it('recognizes the browser upload path as a raw POST route', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { provideWebRuntime } from '../src/web-runtime.ts'
+import { provideWebRuntime } from '../src/seam/web-runtime.ts'
 
 /**
  * Contract tests for the `webApp` provide dsh-login added in the

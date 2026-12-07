@@ -10,9 +10,9 @@ import HttpServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import { MemoryCredentials } from './memory-credentials.ts'
 import * as DshLogin from '../src/index.ts'
-import { createWebIdentity, sessionFromHeaders, type ConnectionLike, type PeerScopeLike } from '../src/web-auth.ts'
-import { peerUser } from '../src/dispatch-guard.ts'
-import { SessionStore } from '../src/session.ts'
+import { createWebIdentity, sessionFromHeaders, type ConnectionLike, type PeerScopeLike } from '../src/seam/web-auth.ts'
+import { peerUser } from '../src/seam/dispatch-guard.ts'
+import { SessionStore } from '../src/state/session.ts'
 
 let root: string | undefined
 let context: Context | undefined

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ADMIN_ONLY_TWO_SEGMENT_DOMAINS, deriveCapabilities, isReadProbe, isUserDeniedTwoSegment, QUIET_DENY_METHODS, userAllowedMethods } from '../src/capabilities.ts'
-import { USER_ALLOWED } from '../src/api-filter.ts'
+import { ADMIN_ONLY_TWO_SEGMENT_DOMAINS, deriveCapabilities, isReadProbe, isUserDeniedTwoSegment, QUIET_DENY_METHODS, userAllowedMethods } from '../src/policy/capabilities.ts'
+import { USER_ALLOWED } from '../src/lib/api-filter.ts'
 
 describe('capabilities', () => {
   it('advertises exactly the USER_ALLOWED allow-list for an ordinary user', () => {

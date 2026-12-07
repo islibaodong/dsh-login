@@ -7,28 +7,28 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { Config } from './config.ts'
 import { Config as ConfigSchema } from './config.ts'
-import { SessionStore } from './session.ts'
-import { UserStore } from './users.ts'
-import { OwnershipIndex } from './ownership.ts'
-import { TrustedHosts } from './hosts.ts'
-import { DefaultWorkspaceSetting } from './workspace-setting.ts'
-import { BooleanSetting } from './boolean-setting.ts'
-import { applyWithRetry, RemoteWebUiCompat, type RemoteWebUiCompatDeps } from './remote-web-ui-compat.ts'
-import { createGatewayHandler } from './gateway.ts'
-import { createRootRouteListener } from './root-route.ts'
-import { createWebIdentity, sessionFromHeaders, type ConnectionLike, type HeaderSource, type WebIdentity } from './web-auth.ts'
-import { createApiBridgeAuth } from './api-bridge-auth.ts'
-import { installAdmitShadow, installDispatchShadows, type DispatchGuardDeps } from './dispatch-guard.ts'
-import { WIRE_SURFACE_DSH_VERSION } from './api-filter.ts'
-import { DefaultWorkspaceProvisioner, type WorkspaceRegistryLike } from './provision.ts'
-import { createHostSessionApi, createHostSessionSource, tryGetService } from './host-session-access.ts'
-import { probeOwnedSessionIds } from './bridge-list-filter.ts'
-import { createLoginHandler, createLogoutHandler, createLogoutRedirectHandler, createSetupHandler } from './login-api.ts'
-import { createAdminRoutes } from './admin-api.ts'
-import { renderLoginPage, renderSetupPage } from './login-page.ts'
-import { provideWebRuntime, resolveDistIndex } from './web-runtime.ts'
-import { resolveDshHome } from './http-json.ts'
-import { deriveCapabilities } from './capabilities.ts'
+import { SessionStore } from './state/session.ts'
+import { UserStore } from './state/users.ts'
+import { OwnershipIndex } from './state/ownership.ts'
+import { TrustedHosts } from './state/hosts.ts'
+import { DefaultWorkspaceSetting } from './state/workspace-setting.ts'
+import { BooleanSetting } from './lib/boolean-setting.ts'
+import { applyWithRetry, RemoteWebUiCompat, type RemoteWebUiCompatDeps } from './seam/remote-web-ui-compat.ts'
+import { createGatewayHandler } from './seam/gateway.ts'
+import { createRootRouteListener } from './seam/root-route.ts'
+import { createWebIdentity, sessionFromHeaders, type ConnectionLike, type HeaderSource, type WebIdentity } from './seam/web-auth.ts'
+import { createApiBridgeAuth } from './seam/api-bridge-auth.ts'
+import { installAdmitShadow, installDispatchShadows, type DispatchGuardDeps } from './seam/dispatch-guard.ts'
+import { WIRE_SURFACE_DSH_VERSION } from './lib/api-filter.ts'
+import { DefaultWorkspaceProvisioner, type WorkspaceRegistryLike } from './state/provision.ts'
+import { createHostSessionApi, createHostSessionSource, tryGetService } from './seam/host-session-access.ts'
+import { probeOwnedSessionIds } from './policy/bridge-list-filter.ts'
+import { createLoginHandler, createLogoutHandler, createLogoutRedirectHandler, createSetupHandler } from './http/login-api.ts'
+import { createAdminRoutes } from './http/admin-api.ts'
+import { renderLoginPage, renderSetupPage } from './http/login-page.ts'
+import { provideWebRuntime, resolveDistIndex } from './seam/web-runtime.ts'
+import { resolveDshHome } from './lib/http-json.ts'
+import { deriveCapabilities } from './policy/capabilities.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'dsh-login'
@@ -45,14 +45,14 @@ export { ConfigSchema as Config }
 // `typertGateway` (see docs/verify-option-A.md §B). Note: this is a
 // composition primitive, NOT a runtime re-provide — dsh-login cannot
 // hot-swap the live `typertGateway` service (duplicate-service error).
-export { wrapRemoteGateway, createRemoteIsolation } from './remote-guard.ts'
+export { wrapRemoteGateway, createRemoteIsolation } from './policy/remote-guard.ts'
 export type {
   RemoteGateway,
   RemoteInvokeRequest,
   GuardUser,
   UserResolver,
   OwnedPredicate,
-} from './remote-guard.ts'
+} from './policy/remote-guard.ts'
 // Deployment-side composition glue (option B): helper + types for wrapping a
 // native `typertGateway` row with dsh-login's per-user isolation guard, keyed
 // to the ownership sidecar dsh-login publishes as the `dshLoginOwnership`
@@ -63,8 +63,8 @@ export {
   composeGuardedGateway,
   composeDshLoginGuard,
   getDshLoginOwnership,
-} from './glue.ts'
-export type { DshLoginIsolationDeps, WrappedRemoteGateway } from './glue.ts'
+} from './seam/glue.ts'
+export type { DshLoginIsolationDeps, WrappedRemoteGateway } from './seam/glue.ts'
 
 /** Minimal webserver shape the fallback-seat probe needs. */
 interface FallbackHost {

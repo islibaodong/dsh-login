@@ -21,7 +21,7 @@
  * hard boundary remains the wall's method allow-list — filtering is
  * defense-in-depth on top of it.
  */
-import type { OwnershipIndex } from './ownership.ts'
+import type { OwnershipIndex } from '../state/ownership.ts'
 
 /** The slice of the live `typertGateway` the probe needs. */
 export interface SessionListSource {

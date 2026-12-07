@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ServerResponse } from 'node:http'
-import { createRootRouteListener, isRootRequest } from '../src/root-route.ts'
+import { createRootRouteListener, isRootRequest } from '../src/seam/root-route.ts'
 
 /**
  * DSH 0.2.3-alpha.1+ gives remote-connection an exact `/` route, which wins

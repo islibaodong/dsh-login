@@ -21,9 +21,9 @@
  * probe (list filtering degrades to the sidecar alone) — never a crash.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { envelopeValue } from './bridge-list-filter.ts'
-import type { ProvisionSessionCreateApi } from './provision.ts'
-import type { SessionListSource } from './bridge-list-filter.ts'
+import { envelopeValue } from '../policy/bridge-list-filter.ts'
+import type { ProvisionSessionCreateApi } from '../state/provision.ts'
+import type { SessionListSource } from '../policy/bridge-list-filter.ts'
 
 /**
  * Resolve a service by key without failing the caller when the service is

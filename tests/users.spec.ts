@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import { UserStore } from '../src/users.ts'
+import { UserStore } from '../src/state/users.ts'
 import { MemoryCredentials } from './memory-credentials.ts'
 
 const ref = credentialRef('DSH_LOGIN_PASSWORD_USERS')
