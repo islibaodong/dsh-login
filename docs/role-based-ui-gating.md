@@ -479,3 +479,25 @@ the served `__DSH_BOOT__` graph per request); generalising it to arbitrary named
 work (role field, per-role plugin/wire policy, role editor, one shared `rolePolicy.ts`), still
 additive and still presentation-only. Every dsh-login user remains an **owner Peer**, and upstream
 RBAC still authorizes non-owner Peers only.
+
+### 2026-12-07 — re-checked at DSH 0.2.3-alpha.4 (feature release; adapted as dsh-login 0.3.23)
+
+DSH moved: tag `dsh-v0.2.3-alpha.4` → `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` (737 commits after
+alpha.3), npm `alpha` = 0.2.3-alpha.4 (`latest`/`next` = 0.2.2-rc.5). dsh-login 0.3.23 re-cut the
+wire to **151 / 164 / 1 of 316**. The §2 table holds:
+
+| Claim in §2 | Re-verified evidence at the alpha.4 tag (`da0d984253`) |
+|---|---|
+| Page gate is a per-request transform | `packages/host/webserver` and `frontend-static` change by package version only; `webserver/index-inject` still emits `(table, peer)` and `webserver.renderIndex(html, peer)` is unchanged. Live npm alpha.4 boot at **127.0.0.1:52137**: `/` → **302 `/login`**, `/login` **200**, anonymous `/api/auth/capabilities` and `/api/auth/me` **401**; login entry served `immediately`, bundle **200** (51,909 bytes). |
+| No upstream role model to reuse | `PrincipalMap` still declares **owner only** (`packages/typert/protocol/src/types.ts:457`); narrow grep over `packages apps` = **2 informational hits** (remote-access README, NSIS `initMultiUser`). No account store, login, role field or identity UI. alpha.4's new `desktopFiles`, `imConnector` and `sessionAutoResume` surfaces are all host-wide and are admin-only behind dsh-login. |
+| Wire classifier is bucketed | **151 / 164 / 1 of 316** (`src/lib/api-filter.ts`, fixture `dshVersion 0.2.3-alpha.4`); live npm alpha.4 capabilities: owner **315 / 58 / 17**, alice **151 / 34 / 1**, owner − alice = exactly **164**. |
+
+Live gate check on the alpha.4 graph: **91 entries / 3 batches**, rev `cc17289bc1ac`, release
+`0.2.3-alpha.4`; `@islibaodong/dsh-login/client.js` still injects immediately; a synthetic
+`@linxin666/dsh-client-ui-plugin-manager` added to entries + batch 0 is removed by
+`filterBootGraph` while 91/3 and the login/settings entries survive, and `applyUiGate(html)`
+re-parses to the same graph.
+
+Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 days, presentation-only,
+with the `/api` allow-list as the real boundary. Every dsh-login user is still an **owner Peer**,
+and upstream RBAC still authorizes non-owner Peers only.

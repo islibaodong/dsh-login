@@ -1,3 +1,18 @@
+## 2026-12-07 — DSH 0.2.3-alpha.4 发布；适配并发布 dsh-login 0.3.23（线面 299 → 316，151/164/1；五个 session.* 退役，宿主级模型默认写入收归 admin）
+
+- **检测**：本地 `E:\code\deepseek-harness` 处于 tag **`dsh-v0.2.3-alpha.4`** → `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`（提交时间 **2026-12-05 20:54:56 +0800**，Merge PR #9900）；距上一 tag **`dsh-v0.2.3-alpha.3`** → `841f76d3c5` 共 **737 个提交**。npm **`alpha` = 0.2.3-alpha.4**，`latest`/`next` = 0.2.2-rc.5；`@deepseek-ai/dsh-web-frontend` alpha 同步。Node 下限不变：`^24.22.3 || >=26.13.1`。可从 npm 启动（下方实测）。
+- **线面**：用主 checkout 已构建的 `typert.remote-client.d.ts` 重新 dump，fixture `dshVersion` = 0.2.3-alpha.4，**316 methods**。**+22 / −5**：
+  - user 新增 7：`environmentOption.state|setSelection|clearSelection|listDirectories`（Session 级）、`sidechat.fork`（只 fork 调用者自己的 Session）、`models.catalog`（只读模型目录）、`workspace.archiveAllSessions`（按 workspaceId 归属）。
+  - admin 新增 15：`desktopFiles.applications|canOpen|open`（宿主路径/启动应用，上游不按 Peer 绑定）、`imConnector.*` 7 个（实例级机器人注册表/密钥）、`sessionAutoResume.decide|watch`（暴露/操作所有中断会话）、`models.initializeDefaultModel`（**宿主级默认模型**）、`cuaAccess.setSystemInputBlocked|systemInputConfiguration`（宿主输入控制）。
+  - 移除 5：`session.initializeDefaultModel`、`session.modelCatalog`、`session.openWorkspacePath`、`session.canOpenWorkspacePath`、`session.workspacePathApplications`。
+  - 桶：**151 user / 164 admin / 1 host-internal**（151 = 149 − 5 + 7；164 = 149 + 15）。
+- **安全要点**：alpha.3 曾把 `session.initializeDefaultModel` 按 user 放行，它写的是 `ctx.agentDefaultModel.saveSelection(...)` 的宿主级默认，所有未配置模型的新 Session 都继承；alpha.4 换名为 `models.initializeDefaultModel` 后必须收归 admin。`desktopFiles.*` 的 canonical-path 校验不绑定主体，`open` 还能拉起宿主应用；`imConnector.*` 是实例级注册表；`sessionAutoResume.watch` 会流出全部中断会话的 id/标题——四者均只能 admin。
+- **适配**：`package.json` **0.3.23**；devDeps `^0.2.3-alpha.4`，cordis **4.2.0-alpha.3**、schemastery **3.20.0-alpha.3**、loader/include `~1.2.0-alpha.3`；依赖 `@deepseek-ai/dsh ^0.2.3-alpha.4`（peer 范围不变，已覆盖 alpha.4）。`src/lib/api-filter.ts` 按 alpha.4 重切并补注释；`tests/wire-surface.spec.ts` 钉 **151/164/1 of 316**，issue-#4 断言改用 `models.catalog`；`tests/api-bridge-auth.spec.ts` 同步；`tests/fixtures/wire-surface.json` 更新。`dist/index.js`（139,833 bytes）与 map 重建，`dist/client.js` **字节不变**（51,830 bytes），客户端半边零改动。
+- **验证**：全量 **25 files / 325 tests green**（Node 24.22.3）；legacy `tests/runner.mjs` **40 passed**；`verify:imports` **30/30 ok**；`npm run build` 通过。真实 npm alpha.4 运行时（scratch `DSH_HOME`，端口 **52137**）：`/` → **302 `/login`**、`/index.html` 302、`/login` 200、`/?token=bogus` 401、匿名 `GET /api/auth/capabilities` 401；owner 能力 **315 / 58 / 17**，alice **151 / 34 / 1**，alice 管理路由 **403**，owner − alice = **164**。客户端引导图两端均 **91 entries / 3 batches**、rev `cc17289bc1ac`、release 0.2.3-alpha.4；登录 entry 仍 `immediately` 注入，bundle 200（51,909 bytes）；合成的 `@linxin666/dsh-client-ui-plugin-manager` 条目被 `filterBootGraph` 移除且 91/3 保持，`applyUiGate(html)` 复解析同图；alice 图中无 `@linxin666/*`。
+- **多用户**：alpha.4 仍**无原生多用户**——`packages/typert/protocol/src/types.ts:457` 只有 `owner`，`multi.?user|multiuser|role.?based|RBAC` 全仓仅 **2** 条说明性命中；所有 dsh-login 用户仍是 owner Peer。alpha.4 新面（desktopFiles / imConnector / sessionAutoResume）全是宿主级，进一步印证 owner-Peer 假设。整 UI 角色门仍可按包粒度实现（91 条目实时图验证通过），任意角色扩展约 **1–2 天**、仅展示层，安全边界仍是 `/api` 白名单。
+- **文档**：新增 `docs/adapt-dsh-0.2.3-alpha.4.md`；README.md / README.zh.md 更新当前版本、兼容表、上游多用户观察、线面数量、Node 版本与项目树；`CLAUDE.md` 线面桶更新；`docs/role-based-ui-gating.md` 追加 **2026-12-07** 复验记录。
+- **发布**：dsh-login **0.3.23**（npm publish 与 git tag `v0.3.23` 随本次提交）。
+
 ## 2026-12-07 — 源码分层重构：31 个平铺 src 文件归入 6 个层目录（行为零变更，未发版）
 
 **起因**：`src/` 的 31 个文件全部平铺在同一层，除 `index.ts` 外看不出依赖方向；维护者要求「重新对仓库代码进行分层分包」。
@@ -3904,4 +3919,21 @@ b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check 
 326647b release: 0.3.22 - fix issue #13: raw upload route gated by session ownership
 75d124b docs(watch): record the 2026-12-03 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
 c8aedae docs(watch): record the 2026-12-02 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
+```
+
+### Session ended at 14:55
+
+**Git diff:**
+```
+ .claude/rules/changelog.md | 2 ++
+ 1 file changed, 2 insertions(+)
+```
+
+**Recent commits:**
+```
+3427741 refactor(src): layer src into lib/state/policy/seam/http/client
+c6a59a1 docs(watch): record the 2026-12-05 check - no new DSH release after alpha.3; 0.3.22 current; wire 299 re-verified; no adaptation, no publish
+b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check is platform-neutral
+326647b release: 0.3.22 - fix issue #13: raw upload route gated by session ownership
+75d124b docs(watch): record the 2026-12-03 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
 ```

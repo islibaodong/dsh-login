@@ -629,29 +629,26 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.2.3-alpha.3";
+var WIRE_SURFACE_DSH_VERSION = "0.2.3-alpha.4";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
-  // `page` replaced the old `session.history`; `modelCatalog` replaced
-  // `session.models`; `initializeDefaultModel`/`selectModel` are the model
-  // picker; `canOpenWorkspacePath`/`openWorkspacePath`/
-  // `workspacePathApplications` back the "open folder" flow; `control` is the
-  // per-session steering stream; `projections` is the timeline projection.
+  // `page` replaced the old `session.history`; `selectModel` is the per-Session
+  // model picker; `control` is the per-session steering stream; `projections`
+  // is the timeline projection. 0.2.3-alpha.4 retired `initializeDefaultModel`
+  // (the host-wide default is now the admin-only `models.initializeDefaultModel`)
+  // and the open-folder trio (now the admin-only `desktopFiles.*`), so none of
+  // them is admitted here.
   "session.attachment",
   "session.cancel",
-  "session.canOpenWorkspacePath",
   "session.control",
   "session.create",
   "session.events",
   "session.follow",
   "session.fork",
-  "session.initializeDefaultModel",
   "session.list",
-  "session.modelCatalog",
   "session.observeEvent",
   "session.observeProjections",
   "session.observeState",
-  "session.openWorkspacePath",
   "session.page",
   "session.projections",
   "session.prompt",
@@ -661,7 +658,11 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "session.state",
   "session.updateQueue",
   "session.wait",
-  "session.workspacePathApplications",
+  // ── sidechat: fork a side conversation from the caller's own Session ───────
+  // 0.2.3-alpha.4: `fork(sessionId)` forks the named source into a child that
+  // joins the source's Workspace; the Session id is Gateway-resolved and the
+  // dispatch guard ownership-checks it.
+  "sidechat.fork",
   // ── workspace: the sidebar tree (read + the user's own mutations) ─────────
   // `follow` is the tree snapshot stream (the old `workspace.list`); every
   // mutation carries ids the guard ownership-checks.
@@ -675,6 +676,10 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "workspace.rename",
   "workspace.unarchiveSession",
   "workspace.unpinSession",
+  // 0.2.3-alpha.4 adds the bulk archive for one Workspace. The guard
+  // ownership-checks `workspaceId` (dsh-login records it on `workspace.create`),
+  // and workspaces are per-user in this deployment, so this stays user-side.
+  "workspace.archiveAllSessions",
   // ── goals: per-session goal tracking (renamed from `goal.*`) ──────────────
   "goals.clear",
   "goals.complete",
@@ -775,6 +780,12 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "llm.discoverModels",
   "llm.listConfigurableProviders",
   "llm.listProviders",
+  // 0.2.3-alpha.4 replaces the removed `session.modelCatalog` with
+  // `models.catalog`, a read-only projection of the live provider registry
+  // (it also discloses the deployment default, which the picker already shows).
+  // The write half, `models.initializeDefaultModel`, changes the host-wide
+  // default and is admin-only below.
+  "models.catalog",
   // ── skills: the slash-command skill list (`skills.list`) ──────────────────
   "skills.list",
   // ── job: the background job controller ────────────────────────────────────
@@ -854,6 +865,16 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "directoryPicker.createDirectory",
   "directoryPicker.list",
   "directoryPicker.pick",
+  // 0.2.3-alpha.4: the execution-environment option for a Session (which host
+  // its tool calls run on, and in which directory). Every method takes the
+  // Session as its first wire argument, which the Gateway resolves and the
+  // ownership guard checks; `setSelection` records only that Session's
+  // `workspace-root/change`, and the directory menu reads the registered
+  // environments through the Host's files API.
+  "environmentOption.clearSelection",
+  "environmentOption.listDirectories",
+  "environmentOption.setSelection",
+  "environmentOption.state",
   // ── attachments, references, feedback, telemetry ──────────────────────────
   "fileReferences.list",
   "fileUploads.upload",
@@ -978,6 +999,33 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "cuaAccess.retryApproval",
   "cuaAccess.revoke",
   "cuaAccess.systemStatus",
+  // 0.2.3-alpha.4 adds the host system-input controls:
+  // `systemInputConfiguration` reads/writes the machine's input-blocking profile
+  // and `setSystemInputBlocked` flips it — host-wide, not Session-scoped.
+  "cuaAccess.setSystemInputBlocked",
+  "cuaAccess.systemInputConfiguration",
+  // ── desktopFiles: open/reveal host paths in desktop applications (alpha.4) ─
+  // The replacement for the retired session.* open-folder trio. `open` takes a
+  // raw host path and the upstream check only verifies that the path maps into
+  // the environment's filesystem; it never binds the path to the calling peer.
+  // `open` can also launch an application, and `applications` lists the host's
+  // installed apps. In a multi-user deployment any signed-in user could
+  // therefore open another user's file or launch host programs, so the
+  // namespace stays admin-side until upstream scopes it per principal.
+  "desktopFiles.applications",
+  "desktopFiles.canOpen",
+  "desktopFiles.open",
+  // ── imConnector: the instance-wide IM bot registry (alpha.4) ───────────────
+  // Create/update/remove/watch messaging bots and write their secrets into the
+  // Host credentials store; one bot serves every Session on the Host, so this
+  // is operator configuration (the Connectors/MCP boundary).
+  "imConnector.check",
+  "imConnector.create",
+  "imConnector.provision",
+  "imConnector.removeBot",
+  "imConnector.setSecret",
+  "imConnector.update",
+  "imConnector.watch",
   // ── liveshareShares: the host's share publishing and relay management ──────
   // Upstream declares the whole surface the "Owner-only Remote surface over
   // the share-management operations": publishing Sessions to external viewers
@@ -1109,6 +1157,18 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   // dsh-login's whole-UI role gate filters, so handing non-admins the live
   // graph would let them re-activate bundles the gate omits; admin-only.
   "pluginEvents.follow",
+  // ── models: the host-wide default model (alpha.4) ──────────────────────────
+  // `initializeDefaultModel` saves `agentDefaultModel` (the selection every
+  // unconfigured Session inherits) after account login. Alpha.3 exposed the
+  // same operation as `session.initializeDefaultModel`, which ordinary users
+  // could reach; the rename plus this classification closes that leak.
+  "models.initializeDefaultModel",
+  // ── sessionAutoResume: host-wide interrupted-Session recovery (alpha.4) ────
+  // `watch` streams every interrupted Session on the Host (ids and titles) and
+  // `decide` resumes or dismisses any one of them by id; upstream models no
+  // per-peer scope here, so admitting it would leak other users' Sessions.
+  "sessionAutoResume.decide",
+  "sessionAutoResume.watch",
   "settings.describe",
   "settings.mutate",
   "settings.openSettingsDocument",

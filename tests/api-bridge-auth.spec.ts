@@ -305,7 +305,7 @@ describe('createApiBridgeAuth (unit)', () => {
     // and the settings→models provider catalog. Each must reach the inner
     // handler instead of the forbidden envelope.
     for (const endpoint of [
-      'session.modelCatalog',
+      'models.catalog',
       'directoryPicker.pick',
       'directoryPicker.list',
       'llm.listProviders',
