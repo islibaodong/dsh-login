@@ -11,7 +11,7 @@
 - **验证**：全量 **25 files / 325 tests green**（Node 24.22.3）；legacy `tests/runner.mjs` **40 passed**；`verify:imports` **30/30 ok**；`npm run build` 通过。真实 npm alpha.4 运行时（scratch `DSH_HOME`，端口 **52137**）：`/` → **302 `/login`**、`/index.html` 302、`/login` 200、`/?token=bogus` 401、匿名 `GET /api/auth/capabilities` 401；owner 能力 **315 / 58 / 17**，alice **151 / 34 / 1**，alice 管理路由 **403**，owner − alice = **164**。客户端引导图两端均 **91 entries / 3 batches**、rev `cc17289bc1ac`、release 0.2.3-alpha.4；登录 entry 仍 `immediately` 注入，bundle 200（51,909 bytes）；合成的 `@linxin666/dsh-client-ui-plugin-manager` 条目被 `filterBootGraph` 移除且 91/3 保持，`applyUiGate(html)` 复解析同图；alice 图中无 `@linxin666/*`。
 - **多用户**：alpha.4 仍**无原生多用户**——`packages/typert/protocol/src/types.ts:457` 只有 `owner`，`multi.?user|multiuser|role.?based|RBAC` 全仓仅 **2** 条说明性命中；所有 dsh-login 用户仍是 owner Peer。alpha.4 新面（desktopFiles / imConnector / sessionAutoResume）全是宿主级，进一步印证 owner-Peer 假设。整 UI 角色门仍可按包粒度实现（91 条目实时图验证通过），任意角色扩展约 **1–2 天**、仅展示层，安全边界仍是 `/api` 白名单。
 - **文档**：新增 `docs/adapt-dsh-0.2.3-alpha.4.md`；README.md / README.zh.md 更新当前版本、兼容表、上游多用户观察、线面数量、Node 版本与项目树；`CLAUDE.md` 线面桶更新；`docs/role-based-ui-gating.md` 追加 **2026-12-07** 复验记录。
-- **发布**：dsh-login **0.3.23**（npm publish 与 git tag `v0.3.23` 随本次提交）。
+- **发布**：`@islibaodong/dsh-login@0.3.23` 已发布，npm `latest`（发布时刻 **2026-12-07T08:08:44Z**，shasum `762ebf…`，即实测的同一 tarball）；源码提交 **`c388261`**，tag **`v0.3.23`** 已推送。
 
 ## 2026-12-07 — 源码分层重构：31 个平铺 src 文件归入 6 个层目录（行为零变更，未发版）
 
