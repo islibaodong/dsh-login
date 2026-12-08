@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10, re-verified 2026-11-11, 2026-11-14, 2026-11-15, 2026-11-16, 2026-11-19, 2026-11-20, 2026-11-21, 2026-11-22, 2026-11-25 and 2026-11-26)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-08 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -501,3 +501,17 @@ re-parses to the same graph.
 Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 days, presentation-only,
 with the `/api` allow-list as the real boundary. Every dsh-login user is still an **owner Peer**,
 and upstream RBAC still authorizes non-owner Peers only.
+
+### 2026-12-08 — daily watch at DSH 0.2.3-alpha.4 (no newer release)
+
+No release after alpha.4: `origin/master` is still `da0d984253` (the `dsh-v0.2.3-alpha.4` tag, 0
+commits past), npm `alpha` = 0.2.3-alpha.4 (`latest`/`next` = 0.2.2-rc.5), and GitHub's newest release
+is alpha.4. dsh-login **0.3.23** stays current (`master` == `origin/master` == `c1e8ff2`). The
+2026-12-07 table carries over unchanged; today's re-checks: wire re-dump **316 == 316** (fixture
+byte-identical, buckets **151 / 164 / 1**), `PrincipalMap` still **owner only**
+(`packages/typert/protocol/src/types.ts:455`, entry at `:457`), the same **2 informational
+multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 tests green**.
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**.

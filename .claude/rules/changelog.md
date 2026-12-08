@@ -1,3 +1,46 @@
+## 2026-12-08 (scheduled watch) — no new DSH release after 0.2.3-alpha.4; 0.3.23 stays current; wire 316 and 25/325 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-08T04:00:00.010Z` / `12:00:00 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-05 alpha.4 release):
+  - Git: `git ls-remote origin refs/heads/master` = **`da0d984253`** — still the alpha.4 tag commit,
+    **0 commits past the tag**; the remote tag list ends at **`dsh-v0.2.3-alpha.4`** →
+    `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`. Local checkout is detached at that tag (`package.json`
+    0.2.3-alpha.4); its worktree carries pre-existing `M CLAUDE.md` / `?? bz.md`, untouched by this run.
+  - npm: `@deepseek-ai/dsh` `alpha` = **0.2.3-alpha.4**; `latest` = `next` = **0.2.2-rc.5**; the published
+    version list ends at alpha.4. `@islibaodong/dsh-login` `latest` = **0.3.23** (published 2026-12-07).
+  - GitHub releases API: newest **`dsh-v0.2.3-alpha.4`** (prerelease, published `2026-12-05T14:16:33Z`).
+  - dsh-login repo: local `master` == `origin/master` == **`c1e8ff2`**, working tree clean; tag
+    **`v0.3.23`** → `c388261`.
+- **Local runtime**: the dev GUI at **127.0.0.1:3080** is PID **29672**, `node --import tsx/esm
+  apps/cli/src/bin.ts web` from this checkout (DSH 0.2.3-alpha.4 tree). It serves **core auth, not this
+  plugin**: `/` → **401**, `/login` → **404**, anonymous `/api/auth/capabilities` → **401**; the `web`
+  profile lists `@islibaodong/dsh-login` 0.3.22 as a dependency but has **no login bundle/patch row**
+  (the `desktop` profile still pins **0.3.12**). So 3080 is not evidence for the plugin seams — the
+  compatibility evidence below is the suite, the dump and the fixture.
+- Drift radar: `node scripts/dump-wire-surface.mjs --checkout E:\code\deepseek-harness --version
+  0.2.3-alpha.4` → **316 methods**, fixture **byte-identical** (`git diff` empty after the dump;
+  SHA-256 `B3E39F8B…6B61`), so the vendored classification still matches the tag exactly
+  (`added []` / `removed []`). Buckets stay **151 user / 164 admin / 1 host-internal**, pinned by
+  `tests/wire-surface.spec.ts:74-76,83`.
+- Verification: `vitest run` **25 files / 325 tests green**, exit 0, Node **24.22.3**
+  (`D:\NVM\nvm\v24.22.3`), started 2026-12-08 12:02:47 +0800 (6.63 s); `verify:imports` **30/30 ok**;
+  `npm run build` green and **`dist/` byte-clean** (`git status` empty).
+- Multi-user / RBAC: unchanged at alpha.4 (the newest tree). Narrow grep
+  `multi.?user|multiuser|role.?based|\bRBAC\b` over `packages apps` = **exactly 2 informational hits**
+  (`packages/api/remote-access/README.md:2`, NSIS `initMultiUser` at
+  `apps/desktop/scripts/windows-directory-installer.mjs:109`); `PrincipalMap` still declares
+  **owner only** (`packages/typert/protocol/src/types.ts:455`, entry at `:457`). No account store,
+  login, role field or identity UI. Whole-UI role gating stays **feasible in-plugin and already
+  shipped** as the binary `uiRoleGate` (package-granularity deny-list on the served `__DSH_BOOT__`
+  graph; presentation-only, the `/api` allow-list is the real boundary). Arbitrary named roles still
+  need the five items in `docs/role-based-ui-gating.md` §2 (≈1–2 days); upstream still mints no
+  non-owner principal beyond LiveShare `share-viewer`.
+- README / README.zh.md verified current (**0.3.23 / alpha.4 / 25 files 325 tests / wire 316 /
+  151-164-1**) — no edit. `docs/role-based-ui-gating.md` gets the 2026-12-08 re-check entry and a
+  refreshed header date.
+- **Conclusion: no new DSH version after 0.2.3-alpha.4 (already adapted + released as 0.3.23) →
+  no adaptation, no version bump, no npm publish (`.env` token untouched). Docs-only commit.**
+
 ## 2026-12-07 — DSH 0.2.3-alpha.4 发布；适配并发布 dsh-login 0.3.23（线面 299 → 316，151/164/1；五个 session.* 退役，宿主级模型默认写入收归 admin）
 
 - **检测**：本地 `E:\code\deepseek-harness` 处于 tag **`dsh-v0.2.3-alpha.4`** → `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`（提交时间 **2026-12-05 20:54:56 +0800**，Merge PR #9900）；距上一 tag **`dsh-v0.2.3-alpha.3`** → `841f76d3c5` 共 **737 个提交**。npm **`alpha` = 0.2.3-alpha.4**，`latest`/`next` = 0.2.2-rc.5；`@deepseek-ai/dsh-web-frontend` alpha 同步。Node 下限不变：`^24.22.3 || >=26.13.1`。可从 npm 启动（下方实测）。
