@@ -37,8 +37,9 @@ GET 到页面/读接口会带 cookie（页面按已登录渲染，JSON 受 CORS 
 `tests/login-api.spec.ts` 新增「cross-site 顶层 GET `/logout` → 403、无 `Set-Cookie`、会话仍有效」
 （用原生 `node:http`，因为 fetch 禁止 `Sec-*` 头）。全量 **25 files / 326 tests green**（+1），
 `verify:imports` 30/30，`npm run build` 后 `dist/` 干净。发布 commit **`861f09f`**，tag
-**`v0.3.24`**，CI **48251272678** success。npm publish 返回 **PUT 202**（异步处理；shasum
-`3c4bc4382096245dd108553ceba88c47781805ba`，41 files），GitHub release
+**`v0.3.24`**，CI **48251272678** success。npm publish 返回 **PUT 202**（异步处理），
+`2026-12-09T07:27:27Z`（15:27:27 +0800）在官方 registry 生效（`latest` = **0.3.24**，shasum
+`3c4bc4382096245dd108553ceba88c47781805ba`，41 files）；GitHub release
 <https://github.com/islibaodong/dsh-login/releases/tag/v0.3.24>。
 
 **文档**：新增 `docs/issue-14-popup-login.md`（症状/复现矩阵/根因/修复/安全复核/升级注意）；
