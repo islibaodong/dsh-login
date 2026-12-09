@@ -304,4 +304,31 @@ describe('GET /logout', () => {
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/login')
   })
+
+  it('refuses a cross-site top-level logout without revoking the session (issue #14)', { timeout: 60_000 }, async () => {
+    const { ctx, port, users } = await bootWithCreds()
+    await users.create('alice', 's3cret', true)
+    const store = new SessionStore(3600)
+    await registerAuthRoutes(ctx, users, store)
+    const loginRes = await postJson(port, '/api/auth/login', { username: 'alice', password: 's3cret' })
+    const token = extractSessionToken(loginRes.headers.get('set-cookie')!.split(';')[0])!
+
+    // SameSite=Lax lets the cookie ride a cross-site top-level GET, so the
+    // convenience logout link must not let another website revoke it. Node's
+    // fetch forbids Sec-* headers, hence a raw http request.
+    const { status, setCookie } = await new Promise<{ status: number; setCookie: string | undefined }>((resolve, reject) => {
+      const req0 = httpRequest({
+        host: '127.0.0.1', port, path: '/logout', method: 'GET',
+        headers: { Cookie: `${COOKIE_NAME}=${token}`, 'Sec-Fetch-Site': 'cross-site' },
+      }, (res) => {
+        res.resume()
+        resolve({ status: res.statusCode ?? 0, setCookie: res.headers['set-cookie']?.[0] })
+      })
+      req0.on('error', reject)
+      req0.end()
+    })
+    expect(status).toBe(403)
+    expect(setCookie).toBeUndefined()
+    expect(store.verify(token)).toBeDefined()
+  })
 })

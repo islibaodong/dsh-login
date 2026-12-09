@@ -169,7 +169,7 @@ browser calls; the dispatch seam is the effective hook.
 ## src/lib/auth.ts
 - `COOKIE_NAME='dsh_session'`; `verifyPassword` (timingSafeEqual),
   `extractSessionToken` (cookie parsing), `buildCookieHeader` /
-  `buildClearCookieHeader` (HttpOnly, SameSite=Strict).
+  `buildClearCookieHeader` (HttpOnly, SameSite=Lax — issue #14).
 
 ## src/seam/gateway.ts
 - `createGatewayHandler`: fallback handler. Non-GET/HEAD → 405; no/invalid

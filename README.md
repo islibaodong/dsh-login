@@ -26,7 +26,9 @@ The DSH Web GUI ships with **no login** — it assumes a single user on localhos
 ---
 ## Current status
 
-**Current release: `@islibaodong/dsh-login@0.3.23`** — tracks DSH **0.2.3-alpha.4**; full suite **25 files / 325 tests** green, CI green. Per-version release notes: [GitHub Releases](https://github.com/islibaodong/dsh-login/releases).
+**Current release: `@islibaodong/dsh-login@0.3.24`** — tracks DSH **0.2.3-alpha.4**; full suite **25 files / 326 tests** green, CI green. Per-version release notes: [GitHub Releases](https://github.com/islibaodong/dsh-login/releases).
+
+0.3.24 fixes [issue #14](https://github.com/islibaodong/dsh-login/issues/14): a GUI opened with `window.open()` from another origin (for example a `localhost` page opening a `127.0.0.1` GUI) landed on `/login` even though the browser held a live session. The cookie was `SameSite=Strict`, which withholds `dsh_session` on the popup's first request because that request is a cross-site **top-level** navigation; `Lax` sends the cookie there while still withholding it from cross-site POSTs and embedded subrequests. To keep the logout-CSRF guarantee, `GET /logout` now refuses `Sec-Fetch-Site: cross-site` with `403` and revokes nothing; `/api`, the gateway and the plugin's own seats are otherwise unchanged, and the wire surface stays **316** (151 / 164 / 1). Reproduced in real Chrome against a synthetic app: same-site Strict admitted, cross-site Strict lost the session, cross-site Lax admitted. One regression test brings the suite to **326**. Cookies already stored as Strict are replaced on the next normal login, so upgrading costs one re-login. Detail: [`docs/issue-14-popup-login.md`](docs/issue-14-popup-login.md).
 
 0.3.23 adapts to **0.2.3-alpha.4**, a feature release with 737 commits after alpha.3: environment options, sidechat forks, whole-workspace archiving, host desktop-file access, IM connectors, CUA system-input control, session auto-resume, and a models catalog. The wire grows **299 → 316** (+22 / −5) and is re-cut to **151 user / 164 admin / 1 host-internal**. Seven additions stay ordinary because they only act on the caller's Session or an owned Workspace — four `environmentOption.*` methods, `sidechat.fork`, `models.catalog`, `workspace.archiveAllSessions`; fifteen are admin because they act on the host — `desktopFiles.*` (host paths and app launching, no peer binding), `imConnector.*` (instance-wide bot registry/secrets), `sessionAutoResume.decide`/`watch` (every interrupted Session by id), `cuaAccess.setSystemInputBlocked`/`systemInputConfiguration`, and `models.initializeDefaultModel` — the model-default write alpha.3 exposed to users as `session.initializeDefaultModel`, which this release closes. Five retired `session.*` methods leave the surface. Every admission seam is shape-stable and `dist/client.js` rebuilds byte-identical. Verified live under npm alpha.4 on Node 24.22.3: login wall `302`, anonymous `/api` `401`, owner **315 / 58 / 17** vs alice **151 / 34 / 1**, alice `403` on the admin route, login bundle `200`, and the per-role gate still filters the live 91-entry graph. Upstream still ships **no native multi-user model**. Detail: [`docs/adapt-dsh-0.2.3-alpha.4.md`](docs/adapt-dsh-0.2.3-alpha.4.md).
 
@@ -54,6 +56,7 @@ The DSH Web GUI ships with **no login** — it assumes a single user on localhos
 
 | dsh-login | DSH | Notes |
 |-----------|-----|-------|
+| 0.3.24 | 0.2.3-alpha.4 | **issue #14 fix**: cookie `SameSite=Strict → Lax` so a `window.open()` popup from another origin keeps its session (Strict withheld it on the cross-site top-level navigation); logout-CSRF preserved by refusing `Sec-Fetch-Site: cross-site` on `GET /logout` (403, no revocation); no wire/API change; suite 326 |
 | 0.3.23 | 0.2.3-alpha.4 | **feature release**: environment options, sidechat fork, workspace archive, desktop files, IM connectors, CUA input control, session auto-resume, models catalog/default; wire **299 → 316** (+22 / −5), buckets **151 / 164 / 1** (`desktopFiles.*`, `imConnector.*`, `sessionAutoResume.*`, `models.initializeDefaultModel`, CUA input admin; `environmentOption.*`, `sidechat.fork`, `workspace.archiveAllSessions`, `models.catalog` user); five retired `session.*` methods removed; live npm alpha.4 boot verified (owner 315 / 58 / 17 vs alice 151 / 34 / 1); no native multi-user; suite 325 |
 | 0.3.22 | 0.2.3-alpha.3 | **issue #13 fix**: ordinary-user uploads are raw `POST /api/session/uploadFileBinary` on the Connection fetch registry, not the `fileUploads.upload` RPC, so `USER_ALLOWED` never covered them (plain 403); a raw-route table + ownership gate admits only a `sessionId` the caller owns (JSON denials, admin untouched, no wire-surface change); suite 325 |
 | 0.3.21 | 0.2.3-alpha.3 | **feature release**: Office preview / read-aloud / connectors / IM / voice input + vendor bump (cordis 4.2.0-alpha.2, schemastery 3.20.0-alpha.2, loader 1.2.0-alpha.2); wire **264 → 299** (+35 / −0), buckets **149 / 149 / 1** (`officePreview` + `readAloud` + `connectors` + `frameForwarding` admin, `forgePanel` split, `subagents.selectModelByUser` user); live npm alpha.3 boot verified (owner 298 / 52 / 17 vs alice 149 / 31 / 1, UI gate holds on the new immediate-dynamic client graph); no native multi-user upstream; suite 315 |
@@ -174,7 +177,7 @@ it.
 
 1. With `autoTrustHosts` on (default), any successful login learns its Host into the whitelist (`/api/auth/admin/hosts`, manageable in 设置 → 用户管理), so an frp/tunnel host is trusted after one login — no `trustedHosts` editing needed. Keep it on unless you want only loopback + an explicit `trustedHosts` set to be accepted.
 2. Use a reverse proxy (nginx/caddy) with TLS termination in front of DSH.
-3. The gateway cookie is `SameSite=Strict`, protecting against CSRF on the login/logout endpoints.
+3. The gateway cookie is `SameSite=Lax` ([issue #14](https://github.com/islibaodong/dsh-login/issues/14)): a popup opened from another site keeps its session, while cross-site POSTs and embedded subrequests still omit the cookie. The only state-changing GET (`GET /logout`) answers `403` to `Sec-Fetch-Site: cross-site`, so logout-CSRF protection is unchanged.
 
 **Troubleshooting: a non-admin user "cannot add a workspace" over a public tunnel?**
 
@@ -242,7 +245,7 @@ src/
 │   └── login-page.ts # login and setup page HTML
 └── client/
     └── settings-panel.client.js  # browser half (plain JS): 用户管理/账户 section, theme-token styled
-tests/ (25 files / 325 tests green)
+tests/ (25 files / 326 tests green)
 └── *.spec.ts         # vitest test definitions
 ```
 

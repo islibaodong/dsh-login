@@ -11,7 +11,7 @@ paths registered by the connection child plugin.
 | POST | `/api/auth/setup` | only while user store empty | Body `{username,password}` → create forced-admin + login; 403 once any user exists |
 | POST | `/api/auth/login` | none | Body `{username,password}` → verify vs UserStore → session cookie + `lastLoginAt` stamp; 401 invalid; 500 no users |
 | POST | `/api/auth/logout` | session cookie (optional) | Revoke token, clear cookie |
-| GET | `/logout` | none | Same revocation + cookie clear, 302 `/login` (link-friendly) |
+| GET | `/logout` | none | Same revocation + cookie clear, 302 `/login` (link-friendly); cross-site top-level navigations (`Sec-Fetch-Site: cross-site`) get 403 and no revocation (issue #14) |
 | GET | `/api/auth/me` | session cookie | `{username,isAdmin}`; admins also get `usersSidebarVisible` (侧边栏显示 flag, default true); 401 without session |
 | GET/POST | `/api/auth/admin/users` | admin | GET list (`{users:[{username,isAdmin,lastLoginAt(null=never),disabled,onlineSessions}]}`); POST create `{username,password,isAdmin?}` (409 exists, 401/403 gate) |
 | POST | `/api/auth/admin/users/password` | admin | `{username,password}` → reset (404 unknown user) |
@@ -49,7 +49,9 @@ served verbatim (no injected widgets — logout lives in the settings panel);
 other methods 405.
 
 ## Cookie
-`dsh_session=<hex64>`; HttpOnly; SameSite=Strict; Path=/; Max-Age=sessionTtl.
+`dsh_session=<hex64>`; HttpOnly; SameSite=Lax; Path=/; Max-Age=sessionTtl. Lax (not Strict) so a
+cross-site `window.open()` popup keeps its session; the only state-changing GET (`/logout`) rejects
+cross-site requests itself (issue #14).
 
 ## Status codes
 400 bad JSON/body; 401 missing/invalid session or credentials; 403 setup after

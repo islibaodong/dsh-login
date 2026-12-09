@@ -17,6 +17,15 @@ import type { TrustedHosts } from '../state/hosts.ts'
 import { readBody, sendJson } from '../lib/http-json.ts'
 import { buildCookieHeader, buildClearCookieHeader, extractSessionToken } from '../lib/auth.ts'
 
+/**
+ * True for a request the browser marks as initiated by another site.
+ * `Sec-Fetch-Site` is browser-set and absent on older clients (then the
+ * request is treated as same-origin, preserving the pre-Lax behaviour).
+ */
+function isCrossSiteRequest(req: IncomingMessage): boolean {
+  return req.headers['sec-fetch-site'] === 'cross-site'
+}
+
 /** Shared dependencies for the login/setup handlers. */
 export interface LoginDeps {
   users: UserStore
@@ -102,9 +111,19 @@ export function createLogoutHandler(store: SessionStore): WebRoute['handler'] {
  * Create the GET /logout handler: revoke the session (if present), clear
  * the cookie, and redirect to /login. A convenience twin of the POST route
  * so a plain link can log the user out.
+ *
+ * Cross-site top-level navigations are refused (403, no revocation): with
+ * `SameSite=Lax` the cookie rides them, so without this guard any website
+ * could log a visitor out (logout CSRF). The plugin's own link is
+ * same-origin and keeps working.
  */
 export function createLogoutRedirectHandler(store: SessionStore): WebRoute['handler'] {
   return async (req: IncomingMessage, res: ServerResponse) => {
+    if (isCrossSiteRequest(req)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('cross-site logout blocked')
+      return
+    }
     const token = extractSessionToken(req.headers.cookie)
     if (token !== undefined) store.revoke(token)
     res.setHeader('Set-Cookie', buildClearCookieHeader())

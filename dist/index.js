@@ -622,10 +622,10 @@ function extractSessionToken(cookieHeader) {
   return void 0;
 }
 function buildCookieHeader(token, ttlSeconds) {
-  return `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${String(ttlSeconds)}`;
+  return `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${String(ttlSeconds)}`;
 }
 function buildClearCookieHeader() {
-  return `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
+  return `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
 // src/lib/api-filter.ts
@@ -2495,6 +2495,9 @@ function resolveDshHome() {
 }
 
 // src/http/login-api.ts
+function isCrossSiteRequest(req) {
+  return req.headers["sec-fetch-site"] === "cross-site";
+}
 async function parseCredentials(req) {
   let body;
   try {
@@ -2550,6 +2553,11 @@ function createLogoutHandler(store) {
 }
 function createLogoutRedirectHandler(store) {
   return async (req, res) => {
+    if (isCrossSiteRequest(req)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("cross-site logout blocked");
+      return;
+    }
     const token = extractSessionToken(req.headers.cookie);
     if (token !== void 0) store.revoke(token);
     res.setHeader("Set-Cookie", buildClearCookieHeader());

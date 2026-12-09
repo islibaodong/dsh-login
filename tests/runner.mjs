@@ -144,9 +144,9 @@ assertEqual(extractSessionToken('other=val'), undefined, 'cookie not present')
 assertEqual(extractSessionToken('dsh_session=token123'), 'token123', 'only cookie')
 assertEqual(extractSessionToken('other=val; dsh_session=lasttoken'), 'lasttoken', 'last cookie')
 assertEqual(extractSessionToken('garbage'), undefined, 'malformed header')
-assertEqual(buildCookieHeader('mytoken', 3600), 'dsh_session=mytoken; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600', 'cookie header')
+assertEqual(buildCookieHeader('mytoken', 3600), 'dsh_session=mytoken; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600', 'cookie header')
 assert(buildCookieHeader('tok', 604800).includes('Max-Age=604800'), 'ttl in Max-Age')
-assertEqual(buildClearCookieHeader(), 'dsh_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0', 'clear cookie')
+assertEqual(buildClearCookieHeader(), 'dsh_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'clear cookie')
 assertEqual(COOKIE_NAME, 'dsh_session', 'cookie name')
 
 // Test Login Page

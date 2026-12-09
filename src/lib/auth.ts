@@ -29,12 +29,22 @@ export function extractSessionToken(cookieHeader: string | undefined): string | 
   return undefined
 }
 
-/** Build a Set-Cookie header value that sets the session token. */
+/**
+ * Build a Set-Cookie header value that sets the session token.
+ *
+ * `SameSite=Lax`, not `Strict` (issue #14): a `window.open()` from another
+ * origin makes the popup's first request a cross-site **top-level**
+ * navigation, where Strict withholds the cookie and the popup lands on
+ * `/login` even though the browser holds a live session. Lax still withholds
+ * the cookie from cross-site POSTs and embedded subrequests; the only
+ * state-changing GET (`/logout`) rejects `Sec-Fetch-Site: cross-site` itself
+ * (src/http/login-api.ts).
+ */
 export function buildCookieHeader(token: string, ttlSeconds: number): string {
-  return `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${String(ttlSeconds)}`
+  return `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${String(ttlSeconds)}`
 }
 
 /** Build a Set-Cookie header value that clears the session token. */
 export function buildClearCookieHeader(): string {
-  return `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`
+  return `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`
 }

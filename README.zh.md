@@ -26,7 +26,9 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 ---
 ## 当前状态
 
-**当前版本：`@islibaodong/dsh-login@0.3.23`** —— 跟随 DSH **0.2.3-alpha.4**；全量测试 **25 文件 / 325 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
+**当前版本：`@islibaodong/dsh-login@0.3.24`** —— 跟随 DSH **0.2.3-alpha.4**；全量测试 **25 文件 / 326 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
+
+0.3.24 修复 [issue #14](https://github.com/islibaodong/dsh-login/issues/14)：从另一个站点（例如 `localhost` 页面打开 `127.0.0.1` 上的 GUI）用 `window.open()` 打开 GUI 时，即使浏览器仍持有有效会话，弹窗也会落到 `/login`。原因是 cookie 原为 `SameSite=Strict`：弹窗的第一个请求是跨站**顶层导航**，Strict 会扣下 `dsh_session`；`Lax` 会在这类请求上发送 cookie，同时仍对跨站 POST 和内嵌子请求扣下它。为保留登出 CSRF 防护，`GET /logout` 现在对 `Sec-Fetch-Site: cross-site` 返回 `403` 且不吊销会话；`/api`、网关与插件自有席位其余部分不变，线面仍为 **316**（151 / 164 / 1）。已在真实 Chrome 中用合成应用复现：同站 Strict 正常、跨站 Strict 丢失会话、跨站 Lax 正常。新增一条回归测试使测试总数达到 **326**。升级后浏览器里已存的 Strict cookie 需要正常重新登录一次才会换成 Lax。细节见 [`docs/issue-14-popup-login.md`](docs/issue-14-popup-login.md)。
 
 0.3.23 适配 **0.2.3-alpha.4**——alpha.3 之后 737 个提交的功能版本：环境选项、sidechat 分叉、整工作区归档、宿主桌面文件访问、IM 连接器、CUA 系统输入控制、会话自动恢复，以及模型目录。线面 **299 → 316**（+22 / −5），重新切分为 **151 user / 164 admin / 1 host-internal**。七个新增方法仍按 user 放行，因为它们只作用于调用者自己的 Session 或拥有的 Workspace——四个 `environmentOption.*`、`sidechat.fork`、`models.catalog`、`workspace.archiveAllSessions`；另外十五个按 admin，因为它们作用于宿主——`desktopFiles.*`（宿主路径与启动应用，未按 Peer 绑定）、`imConnector.*`（实例级机器人注册表/密钥）、`sessionAutoResume.decide`/`watch`（按 id 触及所有中断会话）、`cuaAccess.setSystemInputBlocked`/`systemInputConfiguration`，以及 `models.initializeDefaultModel`——alpha.3 曾以 `session.initializeDefaultModel` 向普通用户开放的「宿主级默认模型」写入，本次关闭。五个退役的 `session.*` 方法离线面。所有准入 seam 形状不变，`dist/client.js` 重建后逐字节一致。已在 Node 24.22.3 上真实 npm alpha.4 实测：登录墙 `302`、匿名 `/api` `401`、owner **315 / 58 / 17** vs alice **151 / 34 / 1**、alice 管理路由 `403`、登录 bundle `200`，按角色门仍能过滤 91 条目的实时图。上游仍无**原生多用户模型**。细节见 [`docs/adapt-dsh-0.2.3-alpha.4.md`](docs/adapt-dsh-0.2.3-alpha.4.md)。
 
@@ -54,6 +56,7 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 
 | dsh-login | DSH | 说明 |
 |-----------|-----|------|
+| 0.3.24 | 0.2.3-alpha.4 | **issue #14 修复**：cookie `SameSite=Strict → Lax`，从其他源用 `window.open()` 打开的弹窗也能保持登录态（Strict 会在跨站顶层导航上扣下 cookie）；登出 CSRF 防护改由 `GET /logout` 拒绝 `Sec-Fetch-Site: cross-site`（403、不吊销）承担；线面/API 不变；测试 326 |
 | 0.3.23 | 0.2.3-alpha.4 | **功能版本**：环境选项、sidechat 分叉、工作区归档、桌面文件、IM 连接器、CUA 输入控制、会话自动恢复、模型目录/默认；线面 **299 → 316**（+22 / −5），桶 **151 / 164 / 1**（`desktopFiles.*`、`imConnector.*`、`sessionAutoResume.*`、`models.initializeDefaultModel`、CUA 输入为 admin；`environmentOption.*`、`sidechat.fork`、`workspace.archiveAllSessions`、`models.catalog` 为 user）；五个退役 `session.*` 方法移除；真实 npm alpha.4 启动验证（owner 315 / 58 / 17 vs alice 151 / 34 / 1）；上游仍无原生多用户；测试 325 |
 | 0.3.22 | 0.2.3-alpha.3 | **issue #13 修复**：普通用户上传走 Connection fetch 注册表上的原始 `POST /api/session/uploadFileBinary`，而非 `fileUploads.upload` RPC，`USER_ALLOWED` 从未覆盖它（纯文本 403）；新增 raw 路由表 + 归属门，仅放行调用者自己拥有的 `sessionId`（JSON 拒绝、管理员不变、线面不变）；测试 325 |
 | 0.3.21 | 0.2.3-alpha.3 | **功能版本**：Office 预览 / 朗读 / 连接器 / IM / 语音输入 + 框架升级（cordis 4.2.0-alpha.2、schemastery 3.20.0-alpha.2、loader 1.2.0-alpha.2）；线面 **264 → 299**（+35 / −0），桶 **149 / 149 / 1**（`officePreview`、`readAloud`、`connectors`、`frameForwarding` 为 admin，`forgePanel` 拆分，`subagents.selectModelByUser` 为 user）；真实 npm alpha.3 启动验证（owner 298 / 52 / 17 vs alice 149 / 31 / 1，整 UI 门在新的立即动态客户端图上仍有效）；上游仍无原生多用户；测试 315 |
@@ -146,7 +149,7 @@ npm run build:client   # node scripts/build-client.mjs
 
 1. 开启 `autoTrustHosts`（默认）时，任何成功登录都会把请求 Host 学进白名单（`/api/auth/admin/hosts`，可在「设置 → 用户管理」管理），于是 frp/隧道主机登录一次即被信任，无需手改 `trustedHosts`。如需只接受回环 + 显式 `trustedHosts`，把它设为 `false`
 2. 在 DSH 前部署反向代理（nginx/caddy）进行 TLS 终结
-3. 网关 Cookie 为 `SameSite=Strict`，可防止针对登录/登出端点的 CSRF 攻击
+3. 网关 Cookie 为 `SameSite=Lax`（[issue #14](https://github.com/islibaodong/dsh-login/issues/14)）：从其他站点打开的弹窗也能带上会话；跨站 POST 与内嵌子请求仍不带 cookie，唯一会改状态的 GET（`/logout`）对 `Sec-Fetch-Site: cross-site` 直接 403，因此登出 CSRF 防护不变。
 
 **排障：公网普通用户"无法添加工作区"？**
 
@@ -215,7 +218,7 @@ src/
 │   └── login-page.ts # 登录页与设置页 HTML
 └── client/
     └── settings-panel.client.js  # 浏览器半边（纯 JS）：用户管理/账户分区，主题令牌样式
-tests/（25 文件 / 325 用例全绿）
+tests/（25 文件 / 326 用例全绿）
 └── *.spec.ts         # vitest 测试定义
 ```
 
