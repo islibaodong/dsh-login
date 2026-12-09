@@ -1,3 +1,51 @@
+## 0.3.24 (2026-12-09) — 发布 issue #14 修复：window.open 从其他站点打开时丢失登录态（SameSite=Strict → Lax）
+
+**起因**：[issue #14](https://github.com/islibaodong/dsh-login/issues/14)（作者 lmrwork）报告
+`window.open('http://127.0.0.1')` 第一次登录成功，第二次 open 时丢失登录态、需要再次登录；从 GUI
+内部（同源）打开新窗口则正常。报告者的 opener 在另一个站点（`localhost` 页面打开 `127.0.0.1` 的 GUI）。
+
+**核实**（真实 Chrome + puppeteer-core，仓库外合成应用，服务端逐请求记录 `Cookie` 与
+`Sec-Fetch-Site`；登录页保持被动，避免自动登录掩盖结果）：
+
+| opener → 目标 | cookie | 弹窗首个请求 | 结果 |
+|---|---|---|---|
+| 同站 → 同站 | `SameSite=Strict` | `GET /`，`cookie=tok`，`site=same-site` | ✅ 进入应用 |
+| `localhost` → `127.0.0.1`（跨站） | `SameSite=Strict` | `GET /`，`cookie=-`，`site=cross-site` → `GET /login` | ❌ 落到登录页 |
+| `localhost` → `127.0.0.1`（跨站） | `SameSite=Lax` | `GET /`，`cookie=tok`，`site=cross-site` | ✅ 进入应用 |
+
+同站 Strict 正常、跨站 Strict 丢失、跨站 Lax 恢复，与报告逐条吻合。第一次复现脚本的 `/login`
+会自动 POST，弹窗「又登录了一次」看起来像成功——改为被动登录页后才看到首个 `GET /` 无 cookie。
+
+**根因**：`SameSite=Strict` 对 site 不同的请求一律扣下 cookie；`window.open` 从另一个站点打开时，
+弹窗的第一次顶层导航是 cross-site，网关 `extractSessionToken` → `store.verify` 看不到
+`dsh_session`，回 `302 /login`。`Lax` 对安全顶层 GET 放行 cookie，对跨站 POST/子请求仍扣下。
+
+**修复**：
+- `src/lib/auth.ts`：`buildCookieHeader` / `buildClearCookieHeader` 改为 `SameSite=Lax`（注释记录
+  issue #14 的取舍）。
+- `src/http/login-api.ts`：`createLogoutRedirectHandler` 先检查
+  `Sec-Fetch-Site: cross-site` → `403 text/plain` 且**不吊销、不下发清除 cookie**；同源/无该头的
+  旧客户端照常吊销 + 302 `/login`。这是唯一会改状态的 GET，Lax 放行跨站顶层 GET 后由它自己承担
+  登出 CSRF 防护。POST `/api/auth/logout`、`/api` 桥墙、dispatch-seam、WebSocket 升级和所有插件
+  自有席位未动；线面仍 **316**（151 / 164 / 1）。
+
+**安全复核**：跨站 POST（login/setup/logout/管理员写）无 cookie；跨站子资源无 cookie；跨站顶层
+GET 到页面/读接口会带 cookie（页面按已登录渲染，JSON 受 CORS 保护不可读）；跨站顶层 GET
+`/logout` 由新守卫 403。同站兄弟子域的信任边界与 Strict 时代相同。
+
+**测试/验证**：`tests/auth.spec.ts:55-72`、`tests/runner.mjs:147,149` 精确串改 Lax；
+`tests/login-api.spec.ts` 新增「cross-site 顶层 GET `/logout` → 403、无 `Set-Cookie`、会话仍有效」
+（用原生 `node:http`，因为 fetch 禁止 `Sec-*` 头）。全量 **25 files / 326 tests green**（+1），
+`verify:imports` 30/30，`npm run build` 后 `dist/` 干净。发布 commit **`861f09f`**，tag
+**`v0.3.24`**，CI **48251272678** success。npm publish 返回 **PUT 202**（异步处理；shasum
+`3c4bc4382096245dd108553ceba88c47781805ba`，41 files），GitHub release
+<https://github.com/islibaodong/dsh-login/releases/tag/v0.3.24>。
+
+**文档**：新增 `docs/issue-14-popup-login.md`（症状/复现矩阵/根因/修复/安全复核/升级注意）；
+README 两版 0.3.24 段落 + 兼容表 + 安全条目；`.claude/rules/api.md` 路由与 cookie 行、
+`modules.md` cookie 条目同步。升级后浏览器里已存的 Strict cookie 需正常重新登录一次才会换成
+Lax（cookie 属性写入时固定）。
+
 ## 2026-12-09 (scheduled watch) — no new DSH release after 0.2.3-alpha.4; 0.3.23 stays current; wire 316 and 25/325 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-09T04:00:01.521Z` / `12:00:01 +0800`).
