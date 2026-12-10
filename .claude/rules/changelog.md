@@ -1,3 +1,53 @@
+## 2026-12-10 (scheduled watch) — no new DSH release after 0.2.3-alpha.4; 0.3.24 stays current; wire 316 and 25/326 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-10T04:00:00.005Z` / `12:00:00 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-05 alpha.4 release):
+  - Git: `git ls-remote origin refs/heads/master` = **`da0d984253`** — still the alpha.4 tag commit,
+    **0 commits past the tag**; 47 remote tag refs, the newest is **`dsh-v0.2.3-alpha.4`** → no
+    `v0.2.4-*` / `v0.3-*` / alpha.5 tag. Local checkout is `git describe --exact-match`
+    **`dsh-v0.2.3-alpha.4`** (`package.json` 0.2.3-alpha.4); its worktree still carries the
+    pre-existing `M CLAUDE.md` / `?? bz.md`, untouched by this run.
+  - npm: `@deepseek-ai/dsh` `alpha` = **0.2.3-alpha.4**; `latest` = `next` = **0.2.2-rc.5**; the
+    published version list ends at alpha.4. `@islibaodong/dsh-login` `latest` = **0.3.24**
+    (`2026-12-09T07:27:27Z`, shasum `3c4bc438…`; the 0.3.24 release landed after yesterday's watch,
+    which had recorded 0.3.23).
+  - GitHub releases API: newest **`dsh-v0.2.3-alpha.4`** (prerelease, published `2026-12-05T14:16:33Z`).
+  - dsh-login repo: local `master` == `origin/master` == **`74753c0`** (the 12-09 docs commit), tree
+    clean; tag **`v0.3.24`** → `861f09f`.
+- **Local runtime**: the dev GUI at **127.0.0.1:3080** is still PID **29672**, `node --import tsx/esm
+  apps/cli/src/bin.ts web` from this checkout (DSH 0.2.3-alpha.4 tree). It serves **core auth, not this
+  plugin**: `/` → **401**, `/login` → **404**, anonymous `GET /api/auth/capabilities` → **401**; the
+  `web` profile lists `@islibaodong/dsh-login` **0.3.22** as a dependency but has **no login
+  bundle/patch row** (the `desktop` profile still pins **0.3.12**). So 3080 is not evidence for the
+  plugin seams — the compatibility evidence below is the suite, the dump and the fixture.
+- Drift radar: `node scripts/dump-wire-surface.mjs --checkout E:\code\deepseek-harness --version
+  0.2.3-alpha.4` → **316 methods**, fixture **byte-identical** (`git diff` empty right after the dump;
+  SHA-256 `B3E39F8B…6B61`), so the vendored classification still matches the tag exactly
+  (`added []` / `removed []`). Buckets stay **151 user / 164 admin / 1 host-internal**, pinned by
+  `tests/wire-surface.spec.ts:74-76,83`.
+- Verification: `vitest run` **25 files / 326 tests green**, exit 0, Node **24.22.3**
+  (`D:\NVM\nvm\v24.22.3`), started 2026-12-10 12:02:27 +0800 (6.73 s); legacy `tests/runner.mjs`
+  **40 passed**; `verify:imports` **30/30 ok**; `npm run build` green and **`dist/` byte-clean**
+  (`git status` empty after the build).
+- Multi-user / RBAC: unchanged at alpha.4 (still the newest tree). Narrow case-insensitive grep
+  `multi.?user|multiuser|role.?based|\bRBAC\b` over `packages apps` = **exactly 2 informational hits**
+  (`packages/api/remote-access/README.md:2` — method-level policy for **non-owner** Peers, and NSIS
+  `initMultiUser` at `apps/desktop/scripts/windows-directory-installer.mjs:109`); `PrincipalMap` still
+  declares **owner only** (`packages/typert/protocol/src/types.ts:455`, entry at `:457`). The
+  account/identity packages are **not** local accounts: `packages/identity/anonymous-user-id` is
+  telemetry-only, `packages/account/deepseek-account` + `deepseek-auth` are the single process-wide
+  DeepSeek Platform grant. No account store, login, role field or identity UI. Whole-UI role gating
+  stays **feasible in-plugin and already shipped** as the binary `uiRoleGate` (package-granularity
+  deny-list on the served `__DSH_BOOT__` graph; presentation-only, the `/api` allow-list is the real
+  boundary). Arbitrary named roles still need the five items in `docs/role-based-ui-gating.md` §2
+  (≈1–2 days); upstream still mints no non-owner principal beyond LiveShare `share-viewer`.
+- README / README.zh.md verified current (**0.3.24 / alpha.4 / 25 files 326 tests / wire 316 /
+  151-164-1**) — no edit. `docs/role-based-ui-gating.md` gets the 2026-12-10 re-check entry and a
+  refreshed header date.
+- **Conclusion: no new DSH version after 0.2.3-alpha.4 (adapted as 0.3.23, with 0.3.24 shipped on top
+  on 12-09) → no adaptation, no version bump, no npm publish (`.env` token untouched). Docs-only
+  commit.**
+
 ## 0.3.24 (2026-12-09) — 发布 issue #14 修复：window.open 从其他站点打开时丢失登录态（SameSite=Strict → Lax）
 
 **起因**：[issue #14](https://github.com/islibaodong/dsh-login/issues/14)（作者 lmrwork）报告
