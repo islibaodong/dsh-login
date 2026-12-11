@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-10 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-11 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -511,6 +511,23 @@ is alpha.4. dsh-login **0.3.23** stays current (`master` == `origin/master` == `
 byte-identical, buckets **151 / 164 / 1**), `PrincipalMap` still **owner only**
 (`packages/typert/protocol/src/types.ts:455`, entry at `:457`), the same **2 informational
 multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 tests green**.
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-11 — daily watch at DSH 0.2.3-alpha.4 (no newer release)
+
+No release after alpha.4: `origin/master` is still `da0d984253` (the `dsh-v0.2.3-alpha.4` tag, 0
+commits past), 47 remote tags with none newer, npm `alpha` = 0.2.3-alpha.4 (`latest`/`next` =
+0.2.2-rc.5), and GitHub's newest release is alpha.4. dsh-login **0.3.24** stays current (`master`
+== `origin/master` == `069786c`, tag `v0.3.24` → `861f09f`). The 2026-12-07 table carries over
+unchanged; today's re-checks: wire re-dump **316 == 316** (fixture byte-identical, buckets
+**151 / 164 / 1**), `PrincipalMap` still **owner only**
+(`packages/typert/protocol/src/types.ts:455-458`), the same **2 informational multi-user/RBAC hits**
+in `packages apps` (`packages/api/remote-access/README.md:2` and the NSIS `initMultiUser` macro at
+`apps/desktop/scripts/windows-directory-installer.mjs:109`), and the full suite **25 files / 326
+tests green** (imports 30/30, legacy runner 40, `dist/` byte-clean).
 
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real

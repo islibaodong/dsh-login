@@ -1,3 +1,56 @@
+## 2026-12-11 (scheduled watch) — no new DSH release after 0.2.3-alpha.4; 0.3.24 stays current; wire 316 and 25/326 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-11T04:00:00.000Z` / `12:00:00 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-05 alpha.4 release):
+  - Git: `git ls-remote origin refs/heads/master` = **`da0d984253`** — still the alpha.4 tag commit,
+    **0 commits past the tag**; 47 remote tag refs, the newest is **`dsh-v0.2.3-alpha.4`** → no
+    `v0.2.4-*` / `v0.3-*` / alpha.5 tag. Local checkout is `git describe --exact-match`
+    **`dsh-v0.2.3-alpha.4`** (`package.json` 0.2.3-alpha.4); its worktree still carries the
+    pre-existing `M CLAUDE.md` / `?? bz.md`, untouched by this run.
+  - npm: `@deepseek-ai/dsh` `alpha` = **0.2.3-alpha.4**; `latest` = `next` = **0.2.2-rc.5**; the
+    published version list ends at alpha.4 (confirmed against both the configured npmmirror and
+    `registry.npmjs.org`). `@islibaodong/dsh-login` `latest` = **0.3.24**
+    (`2026-12-09T07:27:27Z`, shasum `3c4bc438…`); no newer plugin version.
+  - GitHub releases API: newest **`dsh-v0.2.3-alpha.4`** (prerelease, published `2026-12-05T14:16:33Z`).
+  - dsh-login repo: local `master` == `origin/master` == **`069786c`** (the 12-10 docs commit), tree
+    clean; tag **`v0.3.24`** → `861f09f`.
+- **Local runtime**: the GUI at **127.0.0.1:3080** still serves **core auth, not this plugin**: `/` →
+  **401**, `/login` → **404**, anonymous `GET /api/auth/capabilities` → **401**; the `web` profile
+  lists `@islibaodong/dsh-login` **0.3.22** as a dependency but has **no login bundle/patch row**
+  (the `desktop` profile still pins **0.3.12**). So 3080 is not evidence for the plugin seams — the
+  compatibility evidence below is the suite, the dump and the fixture.
+- Drift radar: `node scripts/dump-wire-surface.mjs --checkout E:\code\deepseek-harness --version
+  0.2.3-alpha.4` → **316 methods**, fixture **byte-identical** (`git status`/`git diff` empty right
+  after the dump; SHA-256 `B3E39F8B…6B61`), so the vendored classification still matches the tag
+  exactly (`added []` / `removed []`). Buckets stay **151 user / 164 admin / 1 host-internal**,
+  pinned by `tests/wire-surface.spec.ts:74-76,83`.
+- Verification: `vitest run` **25 files / 326 tests green**, exit 0, Node **24.22.3**
+  (`D:\NVM\nvm\v24.22.3\node.exe`; the default `node` on PATH is 24.20.0, below the alpha.4 engine
+  floor, so tests must run under 24.22.3), duration 5.76 s; legacy `tests/runner.mjs` **40 passed**;
+  `verify:imports` **30/30 ok**; `npm run build` green and **`dist/` byte-clean** (`git status`
+  empty after the build).
+- Multi-user / RBAC: unchanged at alpha.4 (still the newest tree). Narrow case-insensitive grep
+  `multi.?user|multiuser|role.?based|\bRBAC\b` over `packages apps` = **exactly 2 informational hits**
+  (`packages/api/remote-access/README.md:2` — method-level policy for **non-owner** Peers, and NSIS
+  `initMultiUser` at `apps/desktop/scripts/windows-directory-installer.mjs:109`); `PrincipalMap`
+  still declares **owner only** (`packages/typert/protocol/src/types.ts:455-458`, entry at `:457`).
+  The only production **`share-viewer`** principal is LiveShare's, merged in
+  `packages/experimental/liveshare/src/host/viewer-principal.ts:17-25`. The account/identity
+  packages are **not** local accounts: `packages/identity/anonymous-user-id` is telemetry-only,
+  `packages/account/deepseek-auth` is the single process-wide DeepSeek Platform grant, and
+  `packages/client/remote-connection` is **"QR login, private login links, owner-approved browser
+  pairing"** — one owner, not multi-account. No account store, login, role field or identity UI.
+  Whole-UI role gating stays **feasible in-plugin and already shipped** as the binary `uiRoleGate`
+  (package-granularity deny-list on the served `__DSH_BOOT__` graph; presentation-only, the `/api`
+  allow-list is the real boundary). Arbitrary named roles still need the five items in
+  `docs/role-based-ui-gating.md` §2 (≈1–2 days); upstream still mints no non-owner principal beyond
+  LiveShare `share-viewer`.
+- README / README.zh.md verified current (**0.3.24 / alpha.4 / 25 files 326 tests / wire 316 /
+  151-164-1**) — no edit. `docs/role-based-ui-gating.md` gets the 2026-12-11 re-check entry and a
+  refreshed header date.
+- **Conclusion: no new DSH version after 0.2.3-alpha.4 (0.3.24 shipped on 12-09) → no adaptation, no
+  version bump, no npm publish (`.env` token untouched). Docs-only commit.**
+
 ## 2026-12-10 (scheduled watch) — no new DSH release after 0.2.3-alpha.4; 0.3.24 stays current; wire 316 and 25/326 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-10T04:00:00.005Z` / `12:00:00 +0800`).
