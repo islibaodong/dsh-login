@@ -26,7 +26,7 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 ---
 ## 当前状态
 
-**当前版本：`@islibaodong/dsh-login@0.3.25`** —— 跟随 DSH **0.3.0-alpha.1**；全量测试 **25 文件 / 326 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
+**当前版本：`@islibaodong/dsh-login@0.3.26`** —— 跟随 DSH **0.3.0-alpha.1**；全量测试 **25 文件 / 326 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
 
 0.3.25 适配 **0.3.0-alpha.1**——架构稳定之上的一次功能波（自 alpha.4 起 3,010 个文件 / +128,110 −29,766，新增十个包）：对话回退、按设备管理（`device-hub`）、slot 检查器、应用投送、CUA 动画、宿主环境遥测，以及两个上下文包。五条准入 seam 所写的契约没有任何形状变化——`host/webserver`、`host/frontend-static`、`client/ui-settings`、`client/locale` 与 `typert/*` 除版本字段外逐字节一致，`credentials`/`settings`/`session`/`scope` 完全未动——因此没有任何 seam 需要改代码。线面 **316 → 341**（+25 / −0），重新切分为 **161 user / 179 admin / 1 host-internal**：`rewind.rewind`、`sidechat.archiveUnused`、`terminal.handBack`、按用户自己的 `execHostOption.*` 与自助的 `deviceHub.presence`/`reportBrowserDetails`/`reportRecognition` 仍按 user；宿主级的面为 admin——`agentPresets.composed`、`cuaAccess.*`、`appCast.*`、设备目录（`deviceHub.list`/`requestLogout`）、`liveshareShares.*`、`forgePanel.*` 与 `connectors.*`。已用打包 tarball 在真实 `dsh web` 0.3.0-alpha.1 / Node 24.22.3 上实测：登录墙 `302`、匿名 `/api` `401`、owner **340 / 62 / 17** vs alice **161 / 37 / 1**、alice 对墙未放行的线方法得 `403`、登录 bundle `200`（50,475 B）且两种角色的客户端图同为 94 条目，且 161 + 179 = 340 = 整个线面减去一个 host-internal。上游没有新增账号模型（见「上游多用户观察」），`dist/client.js` 仍逐字节不变（51,830 B）。细节见 [`docs/adapt-dsh-0.3.0-alpha.1.md`](docs/adapt-dsh-0.3.0-alpha.1.md)。
 

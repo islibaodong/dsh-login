@@ -4229,3 +4229,15 @@ b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check 
   shasum `85bbdfa7ff028a315bcde6897dd3ac26d14b7c55`，41 files，295.2 kB tarball，`latest` 已指向 0.3.25）。
   源码提交 **`e75448e`**，tag **`v0.3.25`** 已推送，CI **48932696665** success；GitHub release
   <https://github.com/islibaodong/dsh-login/releases/tag/v0.3.25>。
+## 2026-12-12 — 重发 dsh-login 0.3.26：修正 0.3.25 tarball 内 README 的两个 deviceHub 方法名（代码零变更）
+
+- **背景**：0.3.25 发布后才核对 `src/lib/api-filter.ts` 的真实 diff，发现仓库 README 里 0.3.25 段落的
+  user 新增项写成了 `deviceHub.snapshot`/`rename`/`revoke`/`logout`，实际 user 半边是
+  `deviceHub.presence`、`reportBrowserDetails`、`reportRecognition`（`snapshot`/`rename`/`revoke`/`logout`
+  并不存在；`deviceHub.list`/`requestLogout` 才是 admin 半边）。仓库内已改正，但 0.3.25 的 npm tarball
+  里打的仍是旧文案（`files` 含 README.md / README.zh.md），而 npm 版本不可覆盖。
+- **变更**：仅 `README.md` / `README.zh.md` 的文案与 `package.json` / `package-lock.json` 的版本号
+  （**0.3.25 → 0.3.26**）；`src/`、`dist/`、fixture、测试**零改动**，因此 `dist` 与 0.3.25 逐字节相同。
+- **验证**：全量 **25 files / 326 tests green**（Node 24.22.3）、`verify:imports` 30/30、`npm run build`
+  后 `dist/` 干净（`git diff -- dist/` 为空）。
+- **发布**：`@islibaodong/dsh-login@0.3.26`，shasum 与 tag 见下（本轮记录）。
