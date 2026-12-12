@@ -629,7 +629,7 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.2.3-alpha.4";
+var WIRE_SURFACE_DSH_VERSION = "0.3.0-alpha.1";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -658,10 +658,19 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "session.state",
   "session.updateQueue",
   "session.wait",
+  // ── rewind: retract a sent message into a replacement Session (alpha.1) ────
+  // 0.3.0-alpha.1 adds the retract action: `rewind` continues the conversation
+  // from before a sent message in a new Session that takes the current one's
+  // place. The request names only the caller's own Session/message ids, which
+  // the Gateway resolves and the ownership guard checks, like `session.fork`.
+  "rewind.rewind",
   // ── sidechat: fork a side conversation from the caller's own Session ───────
   // 0.2.3-alpha.4: `fork(sessionId)` forks the named source into a child that
   // joins the source's Workspace; the Session id is Gateway-resolved and the
-  // dispatch guard ownership-checks it.
+  // dispatch guard ownership-checks it. 0.3.0-alpha.1 adds `archiveUnused`
+  // (`SidechatArchiveUnusedRequest { sessionId }`): the Host archives the
+  // source Session's unused side conversation, i.e. the caller's own Session.
+  "sidechat.archiveUnused",
   "sidechat.fork",
   // ── workspace: the sidebar tree (read + the user's own mutations) ─────────
   // `follow` is the tree snapshot stream (the old `workspace.list`); every
@@ -801,10 +810,14 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // user terminals run with the execution environment's system-user
   // permissions (no Agent sandbox); a stricter deployment subtracts these
   // (docs/adapt-dsh-0.1.6-alpha.2.md §4).
+  // `handBack` (0.3.0-alpha.1) releases a terminal an Agent took over back to
+  // the user (`agentId` is Gateway-resolved and the terminal id is
+  // ownership-checked, like the rest of the family).
   "terminal.attach",
   "terminal.close",
   "terminal.create",
   "terminal.environment",
+  "terminal.handBack",
   "terminal.list",
   "terminal.rename",
   "terminal.retain",
@@ -875,6 +888,24 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "environmentOption.listDirectories",
   "environmentOption.setSelection",
   "environmentOption.state",
+  // 0.3.0-alpha.1 renames `environmentOption.*` to `execHostOption.*` (the
+  // execution-host rename; the deprecated alias above stays on the wire for
+  // now). Same shape, same guarantee: every method takes the Session as its
+  // first wire argument, the Gateway resolves it and the ownership guard
+  // checks it.
+  "execHostOption.clearSelection",
+  "execHostOption.listDirectories",
+  "execHostOption.setSelection",
+  "execHostOption.state",
+  // ── device directory: the caller's own browser registration (alpha.1) ──────
+  // `presence` is the per-connection stream every browser tab opens (its
+  // payload is the caller's own `DevicePresence { hostId, recognition }`), and
+  // the two `report*` writers stamp browser details and recognition evidence on
+  // the calling login's own row. No other device is addressable here; the
+  // directory read and sign-out half stays admin-only below.
+  "deviceHub.presence",
+  "deviceHub.reportBrowserDetails",
+  "deviceHub.reportRecognition",
   // ── attachments, references, feedback, telemetry ──────────────────────────
   "fileReferences.list",
   "fileUploads.upload",
@@ -932,6 +963,7 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "account.startSignIn",
   "account.watch",
   "account.watchExpiry",
+  "agentPresets.composed",
   "agentPresets.list",
   "agentPresets.read",
   "agentPresets.select",
@@ -1004,6 +1036,24 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   // and `setSystemInputBlocked` flips it — host-wide, not Session-scoped.
   "cuaAccess.setSystemInputBlocked",
   "cuaAccess.systemInputConfiguration",
+  // 0.3.0-alpha.1 adds three Session-addressed reads: `sessionApps` and
+  // `sessionAppIcon` enumerate (and read the icon of) the applications a
+  // Session's Agent may use, `previewAvailable` reports whether app preview is
+  // supported. They take a `sessionId` the upstream service does not bind to
+  // the calling peer, so they stay with the rest of the consent surface.
+  "cuaAccess.previewAvailable",
+  "cuaAccess.sessionAppIcon",
+  "cuaAccess.sessionApps",
+  // ── appCast: an application window's preview stream (0.3.0-alpha.1) ────────
+  // `events(sessionId)` follows the window a Session's Agent selected, captured
+  // through the Desktop's shared textures; `dismiss`/`retry` take an AppCastId +
+  // visit that upstream binds to no peer. Like `officePreview`, the handle is
+  // not tied to the caller, so a non-admin could observe or control another
+  // user's application window; the namespace stays admin-side until upstream
+  // scopes it per principal.
+  "appCast.dismiss",
+  "appCast.events",
+  "appCast.retry",
   // ── desktopFiles: open/reveal host paths in desktop applications (alpha.4) ─
   // The replacement for the retired session.* open-folder trio. `open` takes a
   // raw host path and the upstream check only verifies that the path maps into
@@ -1015,6 +1065,12 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "desktopFiles.applications",
   "desktopFiles.canOpen",
   "desktopFiles.open",
+  // ── deviceHub: the host-wide device directory (0.3.0-alpha.1) ──────────────
+  // `list` enumerates every device registered on the Host (host UUID included)
+  // and `requestLogout` signs out any device by id. Operator territory, even
+  // though the caller's own registration stays user-side above.
+  "deviceHub.list",
+  "deviceHub.requestLogout",
   // ── imConnector: the instance-wide IM bot registry (alpha.4) ───────────────
   // Create/update/remove/watch messaging bots and write their secrets into the
   // Host credentials store; one bot serves every Session on the Host, so this
@@ -1042,7 +1098,9 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "liveshareShares.list",
   "liveshareShares.relay",
   "liveshareShares.reconnect",
+  "liveshareShares.removeSessions",
   "liveshareShares.setCapabilities",
+  "liveshareShares.setPrimarySession",
   "liveshareShares.setRelay",
   "liveshareShares.stop",
   "liveshareShares.testPublish",
@@ -1089,6 +1147,11 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "forgePanel.reviewActivity",
   "forgePanel.reviewComment",
   "forgePanel.reviewSetAutoMerge",
+  // 0.3.0-alpha.1 adds `providerHosts` (the host's forge provider stream) and
+  // `reviewChangeState(id, change)` (a URL-addressed change-state writer) — the
+  // same no-Session-resource controller as their neighbours.
+  "forgePanel.providerHosts",
+  "forgePanel.reviewChangeState",
   // ── connectors: the instance-wide custom MCP server registry (alpha.3) ───
   // `saveServer`/`removeServer`/`setServerEnabled` write the Host's custom
   // connector list and `watchServers` streams it. MCP servers run on the Host
@@ -1098,6 +1161,11 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "connectors.saveServer",
   "connectors.setServerEnabled",
   "connectors.watchServers",
+  // 0.3.0-alpha.1 adds `importServers` (bulk import into the same registry from
+  // settings JSON or an editor's MCP config) and `scanImports` (lists the
+  // importable servers found in the host's editor configs).
+  "connectors.importServers",
+  "connectors.scanImports",
   // ── officePreview + frameForwarding: native document preview (alpha.3) ───
   // `officePreview.open` does resolve a Session-scoped workspace file, but the
   // returned `documentId` is an opaque Host handle later calls do NOT bind to

@@ -516,6 +516,30 @@ Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ship
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
 boundary), and every dsh-login user is still an **owner Peer**.
 
+### 2026-12-12 — re-checked at DSH 0.3.0-alpha.1 (feature wave; adapted as dsh-login 0.3.25)
+
+DSH moved: tag `dsh-v0.3.0-alpha.1` → `741a7ae1a55f760398cf93ae3fd9dbd97cb07e90` (3,010 files after
+alpha.4), npm `alpha` = 0.3.0-alpha.1 (`latest`/`next` = 0.2.2-rc.5). dsh-login 0.3.25 re-cut the
+wire to **161 / 179 / 1 of 341**. The §2 table holds:
+
+| Claim in §2 | Re-verified evidence at the alpha.1 tag (`741a7ae1`) |
+|---|---|
+| Page gate is a per-request transform | `host/webserver`, `host/frontend-static`, `client/ui-settings`, `client/locale` and `typert/*` are byte-identical apart from version fields, so the index transform seam did not move. Live npm alpha.1 boot from the packed tarball at **127.0.0.1:3999**: `/` → **302 `/login`**, `/login` **200**, anonymous `GET /api/auth/me` + `GET /api/auth/capabilities` **401**; login bundle **200** (50,475 B), login entry served `immediately`. |
+| No upstream role model to reuse | `PrincipalMap` still declares **owner only** (`packages/typert/protocol/src/types.ts:455-461`); a full re-grep of the tag yields **one** `multi.?user` hit (the NSIS `initMultiUser` macro, `apps/desktop/scripts/windows-directory-installer.mjs:109`) and **13** `role.?based\|rbac\|principal.*role` documentation hits describing the same non-owner resource policy. What is new: LiveShare ships a production non-owner kind by declaration merging (`packages/experimental/liveshare/src/host/viewer-principal.ts:17-19`) plus `remoteAccess.registerPolicy('share-viewer', …)` (`packages/experimental/liveshare/src/host/share-host.ts:344`), and `device-hub` models **devices** (`LogoutMode = 'none' \| 'revoke'`), not people. |
+| Wire classifier is bucketed | **161 / 179 / 1 of 341** (`src/lib/api-filter.ts`, fixture `dshVersion 0.3.0-alpha.1`); live npm alpha.1 capabilities: owner **340 / 62 / 17**, alice **161 / 37 / 1**, owner − alice = exactly **179**. |
+
+Live gate check on the alpha.1 graph: **94 entries / 3 batches** for both the owner and the ordinary
+account (the graph is the same for every role today), login entry injects `immediately`, bundle 200;
+an alice call to a wire method the wall does not allow (`POST /api/pluginManager/…`) is answered
+**403**. The new namespaces are bucketed as in the compatibility doc (`rewind`, `execHostOption` and
+the deviceHub self-service half as user; `appCast`, `cuaAccess`'s per-`sessionId` app reads,
+`liveshareShares`, `forgePanel` host credentials and `connectors` import as admin).
+
+Verdict unchanged (§4 condition (a) still unmet): feasible in-plugin, ≈1–2 days, presentation-only,
+with the `/api` allow-list as the real boundary. Every dsh-login user is still an **owner Peer**;
+upstream's non-owner machinery (share-viewer) authorizes a kind it mints itself, not a third party's
+accounts.
+
 ### 2026-12-11 — daily watch at DSH 0.2.3-alpha.4 (no newer release)
 
 No release after alpha.4: `origin/master` is still `da0d984253` (the `dsh-v0.2.3-alpha.4` tag, 0

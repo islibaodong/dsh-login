@@ -4177,3 +4177,53 @@ b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check 
 326647b release: 0.3.22 - fix issue #13: raw upload route gated by session ownership
 75d124b docs(watch): record the 2026-12-03 check - no new DSH release after alpha.3; 0.3.21 current; wire 299 re-verified; no adaptation, no publish
 ```
+## 2026-12-12 (scheduled watch) — DSH 0.3.0-alpha.1 发布；适配并发布 dsh-login 0.3.25（线面 316 → 341，161/179/1；+25/−0，四个新命名空间）
+
+- **检测**：本地 `E:\code\deepseek-harness` 的 HEAD 已切到 tag **`dsh-v0.3.0-alpha.1`** →
+  `741a7ae1a55f760398cf93ae3fd9dbd97cb07e90`（**2026-12-11 20:59:15 +0800**，Merge PR #10340）；距上一 tag
+  **`dsh-v0.2.3-alpha.4`** → `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` 共改动 **3,010 个文件 / +128,110 −29,766**。
+  npm 官方 registry `alpha` = **0.3.0-alpha.1**（发布 `2026-12-11T14:07:07.898Z`），`latest`/`next` 仍是
+  **0.2.2-rc.5**；Node 下限不变 `^24.22.3 || >=26.13.1`。新增 **10 个包**（device-hub、app-cast、slot-inspector、
+  rewind、两个 context 包、host-environment 等），可从 npm 直接启动（下端实测）。
+- **线面**：重新 dump，fixture `dshVersion` = 0.3.0-alpha.1，**316 → 341 methods**（**+25 / −0**，旧方法全保留）。
+  **四个新命名空间**：`appCast`、`deviceHub`、`execHostOption`、`rewind`。
+  - user 新增 10：`rewind.rewind`（把对话回退到某个检查点（用户自己的会话））、`sidechat.archiveUnused`（清理自己的
+    side chat）、`terminal.handBack`（把用户已拥有的终端交还）、`execHostOption.state|setSelection|clearSelection|listDirectories`
+    （0.3.0-alpha.1 把 `environmentOption.*` 重命名成它，旧别名仍在线上；四个方法都以 Session 为第一线上参数）、
+    `deviceHub.presence|reportBrowserDetails|reportRecognition`（**调用者自己**那个浏览器登录的注册/详情/识别证据。
+    `presence` 的载荷就是调用者自己的 `DevicePresence { hostId, recognition }`，两个 `report*` 只写调用方登录的那一行）。
+  - admin 新增 15：`agentPresets.composed`（**组合**所有 agent presets，部署级）、`cuaAccess.previewAvailable|sessionApps|sessionAppIcon`
+    （CUA 应用清单/预览；后两个按**任意** `sessionId` 取某会话的应用与图标，不绑定归属）、`appCast.dismiss|events|retry`
+    （按任意 Session 流的投送事件 + 按 visit id 的 dismiss/retry）、`deviceHub.list|requestLogout`（**全设备**目录 + 管理员强制下线）、
+    `liveshareShares.removeSessions|setPrimarySession`（改一个**不属于**调用者的分享的会话集/主会话）、
+    `forgePanel.providerHosts|reviewChangeState`（宿主 forge 提供方凭据 + 按任意 review id 写评审状态）、
+    `connectors.importServers|scanImports`（从 settings JSON / 某编辑器 MCP 配置**导入**服务器定义）。
+  - 桶：**161 user / 179 admin / 1 host-internal**（161 = 151 + 10；179 = 164 + 15）。
+- **安全要点**：`execHostOption.*` 只是 `environmentOption.*` 的重命名别名——同一形状、同一条「Gateway 解析 Session、
+  所有权守卫检查」保证，因此按 user 放行与 alpha.4 一致；`deviceHub` 的 user 半边严格是**调用者自己**的浏览器注册
+  （没有第二个设备可寻址），目录读取与强制下线留在 admin；`cuaAccess` 的三个新方法按任意 `sessionId` 取会话应用/图标、
+  `appCast.events` 按任意 Session 流投送事件、`liveshareShares.removeSessions`/`setPrimarySession` 改他人分享、
+  `forgePanel.providerHosts` 持宿主 forge 凭据、`connectors.importServers`/`scanImports` 读宿主配置——全部 admin。
+- **适配**：`package.json` **0.3.25**；devDeps 全部 `^0.3.0-alpha.1`（cordis/schemastery/loader/include 升到
+  `4.2.0-alpha.4`/`3.20.0-alpha.4`/`1.2.0-alpha.4`）；依赖 `@deepseek-ai/dsh ^0.3.0-alpha.1`；peer 范围每条追加
+  `>=0.3.0-alpha.1 <0.4.0-0` 分支（预发布版本不会被旧范围匹配，见 PUBLISHING.md §4）。`src/lib/api-filter.ts`
+  `WIRE_SURFACE_DSH_VERSION = '0.3.0-alpha.1'` 并按新线面重切（user 段新增 `execHostOption`/`deviceHub`/`rewind`/`handBack`/`archiveUnused`，
+  admin 段新增 15 个并补注释）；`tests/wire-surface.spec.ts` 钉 **161 / 179 / 1 of 341**；`tests/fixtures/wire-surface.json`
+  更新为 341。`dist/index.js` 与 map 重建，`dist/client.js` **字节不变**（51,830 B）——客户端半边零改动。
+- **验证**：全量 **25 files / 326 tests green**（Node 24.22.3；PATH 默认的 24.20.0 低于引擎下限）；`verify:imports`
+  **30/30 ok**；legacy `tests/runner.mjs` **40 passed**；`npm run build` 通过且 `dist/` 与提交一致。
+  **真实 npm alpha.1 运行时**（打包 tarball 装进临时 `DSH_HOME`、真 `dsh web`、端口 3999）：`/` → **302 `/login`**、
+  `/login` **200**、匿名 `GET /api/auth/me` 与 `GET /api/auth/capabilities` **401**；owner 能力 **340 / 62 / 17**
+  （340 = 341 − 1 host-internal），alice **161 / 37 / 1**（= 全部 user 桶），alice 对墙未放行的线方法（POST
+  `/api/pluginManager/…`）得 **403**；登录 bundle **200**（50,475 B），两种角色客户端图同为 **94 条目 / 3 batches**。
+- **多用户**：alpha.1 仍**无原生账号模型**——`multi.?user` 全 tag 只剩 **1** 处命中（NSIS `initMultiUser`
+  安装器宏），`role.?based|rbac|principal.*role` 扫出 **13** 处文档命中；`PrincipalMap` 基表仍只有 `owner`
+  （`packages/typert/protocol/src/types.ts:455-461`）。新变化是上游包开始**生产性地用**这条 seam：LiveShare 用
+  声明合并加出 `share-viewer` 主体（`packages/experimental/liveshare/src/host/viewer-principal.ts:17-19`）并经
+  `remoteAccess.registerPolicy`（`share-host.ts:344`）注册策略；`device-hub` 管的是**设备**（`LogoutMode = 'none' | 'revoke'`），
+  不是人。dsh-login 仍是账号/认证层，每个账号仍是 owner Peer。
+- **文档**：新增 `docs/adapt-dsh-0.3.0-alpha.1.md`（检测/变更/线面 25 方法表/适配/实测/多用户/发布）；README.md 与
+  README.zh.md 更新当前版本、0.3.25 段落、兼容表行、上游多用户观察（补 Liveshare/device-hub 证据）、线面数量；
+  `CLAUDE.md` 线面桶与 DSH 版本、Node 版本注释；`docs/role-based-ui-gating.md` 追加 2026-12-12 复验段。
+- **发布**：`@islibaodong/dsh-login@0.3.25` 已发布到官方 registry（`2026-12-12T04:46:15Z` / 12:46:15 +0800，
+  shasum `85bbdfa7ff028a315bcde6897dd3ac26d14b7c55`，41 files，295.2 kB tarball）；源码提交见下一行，tag `v0.3.25` 已推送。
