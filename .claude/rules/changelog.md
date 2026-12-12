@@ -4240,4 +4240,7 @@ b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check 
   （**0.3.25 → 0.3.26**）；`src/`、`dist/`、fixture、测试**零改动**，因此 `dist` 与 0.3.25 逐字节相同。
 - **验证**：全量 **25 files / 326 tests green**（Node 24.22.3）、`verify:imports` 30/30、`npm run build`
   后 `dist/` 干净（`git diff -- dist/` 为空）。
-- **发布**：`@islibaodong/dsh-login@0.3.26`，shasum 与 tag 见下（本轮记录）。
+- **发布**：`@islibaodong/dsh-login@0.3.26`（`2026-12-12T04:55:18Z` / 12:55:18 +0800，shasum
+  `a132d1e7b9cbb7cfc304f54e4d7ed5bf3d84b7e3`，41 files，`latest` 已指向 0.3.26）；源码提交 **`55e27ce`**，
+  tag **`v0.3.26`** 已推送，CI **48933113787** success；GitHub release
+  <https://github.com/islibaodong/dsh-login/releases/tag/v0.3.26>。
