@@ -4226,4 +4226,6 @@ b11d6b9 fix(build): normalize sourcemap sourcesContent to LF so CI bundle check 
   README.zh.md 更新当前版本、0.3.25 段落、兼容表行、上游多用户观察（补 Liveshare/device-hub 证据）、线面数量；
   `CLAUDE.md` 线面桶与 DSH 版本、Node 版本注释；`docs/role-based-ui-gating.md` 追加 2026-12-12 复验段。
 - **发布**：`@islibaodong/dsh-login@0.3.25` 已发布到官方 registry（`2026-12-12T04:46:15Z` / 12:46:15 +0800，
-  shasum `85bbdfa7ff028a315bcde6897dd3ac26d14b7c55`，41 files，295.2 kB tarball）；源码提交见下一行，tag `v0.3.25` 已推送。
+  shasum `85bbdfa7ff028a315bcde6897dd3ac26d14b7c55`，41 files，295.2 kB tarball，`latest` 已指向 0.3.25）。
+  源码提交 **`e75448e`**，tag **`v0.3.25`** 已推送，CI **48932696665** success；GitHub release
+  <https://github.com/islibaodong/dsh-login/releases/tag/v0.3.25>。
