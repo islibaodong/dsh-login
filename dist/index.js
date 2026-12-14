@@ -629,7 +629,7 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.3.0-alpha.1";
+var WIRE_SURFACE_DSH_VERSION = "0.3.0-rc.1";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -658,12 +658,12 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "session.state",
   "session.updateQueue",
   "session.wait",
-  // ── rewind: retract a sent message into a replacement Session (alpha.1) ────
-  // 0.3.0-alpha.1 adds the retract action: `rewind` continues the conversation
-  // from before a sent message in a new Session that takes the current one's
-  // place. The request names only the caller's own Session/message ids, which
-  // the Gateway resolves and the ownership guard checks, like `session.fork`.
-  "rewind.rewind",
+  // ── rewind: gone in 0.3.0-rc.1 ────────────────────────────────────────────
+  // 0.3.0-alpha.1 shipped `rewind.rewind` (retract a sent message into a
+  // replacement Session, guard-checked like `session.fork`). rc.1 deleted the
+  // owning package `@deepseek-ai/dsh-client-ui-rewind`, so the method is off
+  // the wire entirely; it is classified nowhere and the chat UI's retract
+  // control no longer renders. If upstream restores it, add it back here.
   // ── sidechat: fork a side conversation from the caller's own Session ───────
   // 0.2.3-alpha.4: `fork(sessionId)` forks the named source into a child that
   // joins the source's Workspace; the Session id is Gateway-resolved and the

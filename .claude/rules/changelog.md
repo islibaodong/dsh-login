@@ -1,3 +1,47 @@
+## 2026-12-14 (scheduled watch) — DSH 0.3.0-rc.1 发布；适配并发布 dsh-login 0.3.27（线面 341 → 340，160/179/1；+0/−1，删除 rewind）
+
+- **检测**：`@deepseek-ai/dsh` 的 `latest` 与 `next` 同时变成 **0.3.0-rc.1**（发布
+  `2026-12-12T11:59:11.336Z` / 19:59:11 +0800），`alpha` 仍是 0.3.0-alpha.1；本地 checkout 的 tag 为
+  **`dsh-v0.3.0-rc.1`** → `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`（**2026-12-12 18:18:00 +0800**，
+  Merge PR #10360）。距 `dsh-v0.3.0-alpha.1` 共 **21 commits / 693 文件 / +3,342 −3,647**（仅 packages+apps：
+  624 文件 / +3,203 −3,404）——**同一条 minor 线内的 rc**，从 alpha.1 升到 rc.1 属升级而不是回退；Node 下限
+  不变（`^24.22.3 || >=26.13.1`）。
+- **变更内容**：删除 `packages/experimental/client-ui-rewind`（本线唯一的 `@Remote('rewind')` 就在它里面，
+  `rewind/rewind` 随之消失）；新增 `packages/client/ui-subagent` 与 `packages/experimental/cua-windows`，
+  两者都**不声明 `@Remote`**。五条准入 seam 全部形状稳定：`packages/api/**`、`packages/typert/**`、
+  `host/webserver`、`host/frontend-static`、`client/ui-settings`、`client/locale`、`credentials`、`settings`、
+  `session`、`scope`、`connection` = **36 个文件 +36/−36，全是 package.json 的 version 字段**；vendored cordis
+  **源码一字未变**，仅 manifest 版本 `4.2.0-alpha.4 → 4.2.0`（schemastery/loader/include 同样只动版本）。
+- **上游多用户/RBAC 仍缺席**：`multi.?user|multiuser|role.?based|RBAC` 扫 `packages apps` 只有**两处信息性命中**——
+  NSIS 的 `initMultiUser`（`apps/desktop/scripts/windows-directory-installer.mjs:109`，桌面端按用户安装）与
+  `packages/api/remote-access/README.md:2` 的 "role-based policy"（面向非 owner Peer 的共享策略）；
+  `PrincipalMap`（`packages/typert/protocol/src/types.ts:455-458`）仍**只有 `owner`**。dsh-login 依旧是唯一的
+  多用户/角色层（管理员 + 普通用户、160 方法用户线面、整 UI 角色门）。
+- **适配**：`package.json` **0.3.26 → 0.3.27**；devDeps `^0.3.0-rc.1`、cordis `~4.2.0`、include/loader `~1.2.0`、
+  schemastery `~3.20.0`，dep `@deepseek-ai/dsh: ^0.3.0-rc.1`；peer 追加 `|| ~4.2.0` 与 `|| ~3.20.0`（DSH peer 里
+  既有的 `>=0.3.0-alpha.1 <0.4.0-0` 已经覆盖 rc.1，未改）；`src/lib/api-filter.ts` 删 `'rewind.rewind'`
+  （**161 → 160**）、注释补 rc.1 段、`WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.1'`；`tests/fixtures/wire-surface.json`
+  341 → **340**（`dshVersion` 同步）；`tests/wire-surface.spec.ts` 钉 **160 / 179 / 1 / 340**。**无 `src/seam/` 改动**，
+  `dist/client.js` 字节不变（51,830 B），只有 `dist/index.js` + map 因版本串变化。
+- **验证**：`vitest run` **25 文件 / 326 用例全绿**（Node 24.22.3；PATH 上的 node 是 24.20.0，低于引擎下限），
+  legacy `tests/runner.mjs` **40 passed**，`verify:imports` ok，`npm run build` 干净。**live 实测**（`npm pack`
+  tarball + 全新 `DSH_HOME` + 真 `dsh web` 0.3.0-rc.1）：匿名 `GET /` → **302 `/login`**、`/login` **200**
+  （16,444 B）、匿名 `/api/auth/me`、`/api/auth/capabilities` **401**、`/?token=bogus` **401**；首访建号
+  `{"ok":true}` + 登录 200，管理员 `me.isAdmin=true`、capabilities **339 方法**；建普通用户 alice **201**、
+  alice 登录 200 且 capabilities **160 方法**（管理员集合的真子集）；alice 调 `POST /api/pluginManager.listPlugins`
+  **403 `forbidden`**（墙先拒），管理员同调用 **404**（放行后落到上游无此路由）。339 / 160 就是线面 **340 / 用户 160**
+  的在线复核（340 − 1 个 host-internal = 339）。
+- **已知遗留（与插件无关，已写进适配文档 §5）**：本机手工装配的 profile 里客户端模块路由 `/plugins/*`
+  （核心插件 URL、合并 `plugins/??` 列表、本插件的 `client.js`）在**有/无 dsh-login 行**时都 **404**，只有
+  `/assets/*` 200；根因是 `dsh plugin --profile web add <tgz>` 在本机**始终 exit 1**——
+  `[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: @deepseek-ai/dsh-subprocess-local, koffi, node-pty, protobufjs`，
+  且 `npm_config_strict_dep_builds=false`、profile `pnpm-workspace.yaml` 的 `ignoredBuiltDependencies` 都压不住，
+  所以 profile 只能手工装配（`dsh.profile.bundles` + profile patch 层，两者都用 `dsh --profile web --dump-config` 核对过）。
+  浏览器半侧仍由 `tests/client-bundle.spec.ts` 覆盖（manifest + 构建产物）。
+- **发布**：`@islibaodong/dsh-login@0.3.27`（`latest`，`--access public --registry=https://registry.npmjs.org`），
+  shasum `a56dfc2f0c5f94d0cacc17d2c10f3fdf677f25cc`，41 文件（含 `prepack` 重建的 `dist/`）。文档：
+  `docs/adapt-dsh-0.3.0-rc.1.md`；README（en/zh）兼容表与"当前版本"同步。
+
 ## 2026-12-11 (scheduled watch) — no new DSH release after 0.2.3-alpha.4; 0.3.24 stays current; wire 316 and 25/326 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-11T04:00:00.000Z` / `12:00:00 +0800`).

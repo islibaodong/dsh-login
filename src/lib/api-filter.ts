@@ -97,6 +97,16 @@
  * and the URL-addressed `reviewChangeState`, the `liveshareShares` membership
  * writers and `agentPresets.composed`.
  *
+ * 0.3.0-rc.1 is the first release candidate of that line and **shrinks** the
+ * wire: 341 → 340, +0 / −1. `@deepseek-ai/dsh-client-ui-rewind` was deleted
+ * (`refactor(experimental)!: remove …`), taking its one `@Remote` method with
+ * it, so `rewind/rewind` no longer exists and its user entry is dropped here.
+ * Nothing else moved: every file under `packages/api`, `packages/typert` and
+ * the five admission seams is byte-identical apart from its `version` field
+ * (the vendored Cordis source is likewise unchanged; only `4.2.0-alpha.4` →
+ * `4.2.0` in each vendored package's manifest). A deleted package is the one
+ * drift that cannot be caught by a rename test, hence the explicit total pin.
+ *
  * `USER_ALLOWED ∪ ADMIN_ONLY_METHODS ∪ HOST_INTERNAL_METHODS` must equal the
  * registry exactly. tests/wire-surface.spec.ts enforces that against the
  * vendored snapshot (tests/fixtures/wire-surface.json) and, when a harness
@@ -107,7 +117,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.3.0-alpha.1'
+export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.1'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -140,12 +150,12 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   'session.page', 'session.projections', 'session.prompt', 'session.rename',
   'session.search', 'session.selectModel', 'session.state',
   'session.updateQueue', 'session.wait',
-  // ── rewind: retract a sent message into a replacement Session (alpha.1) ────
-  // 0.3.0-alpha.1 adds the retract action: `rewind` continues the conversation
-  // from before a sent message in a new Session that takes the current one's
-  // place. The request names only the caller's own Session/message ids, which
-  // the Gateway resolves and the ownership guard checks, like `session.fork`.
-  'rewind.rewind',
+  // ── rewind: gone in 0.3.0-rc.1 ────────────────────────────────────────────
+  // 0.3.0-alpha.1 shipped `rewind.rewind` (retract a sent message into a
+  // replacement Session, guard-checked like `session.fork`). rc.1 deleted the
+  // owning package `@deepseek-ai/dsh-client-ui-rewind`, so the method is off
+  // the wire entirely; it is classified nowhere and the chat UI's retract
+  // control no longer renders. If upstream restores it, add it back here.
   // ── sidechat: fork a side conversation from the caller's own Session ───────
   // 0.2.3-alpha.4: `fork(sessionId)` forks the named source into a child that
   // joins the source's Workspace; the Session id is Gateway-resolved and the
