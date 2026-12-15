@@ -41,7 +41,10 @@
   退出，profile 只能手工装配。浏览器半侧仍由 `tests/client-bundle.spec.ts` 覆盖。
 - **文档**：新增 `docs/adapt-dsh-0.3.0-rc.2.md`；README（en/zh）当前版本、0.3.28 说明、兼容表、
   「上游多用户观察」与安全模型计数同步。
-- **发布**：`@islibaodong/dsh-login@0.3.28`（`latest`，`--access public --registry=https://registry.npmjs.org`）— 待发布。
+- **发布**：`@islibaodong/dsh-login@0.3.28`（`latest`，`--access public --registry=https://registry.npmjs.org`），
+  shasum `bbdb9e8a5ffa725c270e3457fb74eb576f3afc37`，41 文件（含 `prepack` 重建的 `dist/`），npm 上线时间
+  `2026-12-15T04:12:00.263Z`；tag `v0.3.28`；GitHub Release
+  「DSH 0.3.0-rc.2 适配 · 0.3.28」；CI run `49460862132` success。
 
 ## 2026-12-14 (scheduled watch) — DSH 0.3.0-rc.1 发布；适配并发布 dsh-login 0.3.27（线面 341 → 340，160/179/1；+0/−1，删除 rewind）
 
