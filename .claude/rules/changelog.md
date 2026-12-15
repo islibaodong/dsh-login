@@ -1,3 +1,48 @@
+## 2026-12-15 (scheduled watch) — DSH 0.3.0-rc.2 发布；适配并发布 dsh-login 0.3.28（线面 340 → 337，156/180/1；+1/−4）
+
+- **检测**：`@deepseek-ai/dsh` 的 `latest` 与 `next` 同时变为 **0.3.0-rc.2**（发布
+  `2026-12-14T08:54:51.188Z` / 16:54:51 +0800），`alpha` 仍是 0.3.0-alpha.1；本地 checkout tag 为
+  **`dsh-v0.3.0-rc.2`** → `3c8592f5417a5cb74e52832ac656260f3a3b58ee`（**2026-12-14 15:17:45 +0800**，
+  Merge PR #10504）。距 `dsh-v0.3.0-rc.1` 共 **68 commits（43 非 merge）/ 4,112 文件 / +19,767 −56,664**
+  （仅 packages+apps：1,727 文件 / +3,692 −4,705）——0.3.0 线内的稳定化/清理候选；Node 下限不变
+  （`^24.22.3 || >=26.13.1`）。
+- **变更内容**：计算机使用相关包从 `packages/experimental/` 移到 `packages/computer-use/`（`cua-*`、
+  `app-cast`），删除 `experimental/cua-bundle`（平台测试移至 `packages/bundle/web-app/tests/cua-platform.spec.ts`）。
+  十一条准入 seam 包（`api/**`、`typert/**`、`host/webserver`、`host/frontend-static`、`client/ui-settings`、
+  `client/locale`、`credentials`、`settings`、`session`、`scope`、`connection`）共 48 文件 +83/−704：除
+  `package.json` 版本字段外只有 README/文档、i18n 文本、两处注释（`ui-settings/src/client/index.ts` 持久化策略、
+  `api/session-controller/src/client/sessions/projection-store.ts` 路径说明），以及 typert 生成器文档链接渲染
+  （`packages/typert/generator/src/cordis-catalog.ts`）及其测试/夹具；无 `@Remote` 声明或运行时准入 seam 变化。
+- **线面分类**：`cuaAccess.animationsAvailable` 新增（宿主级、无 `sessionId` → `ADMIN_ONLY_METHODS`）；
+  四个旧 `environmentOption.*` 别名（`clearSelection`/`listDirectories`/`setSelection`/`state`）退役（原
+  `USER_ALLOWED`，活面是 `execHostOption.*`）。340 → **337**（+1/−4），重新切分 **156 user / 180 admin / 1 host-internal**。
+- **上游多用户/RBAC 仍缺席**：对 tag 全量 grep `multi.?user|multiuser` 只有一处命中——NSIS 的
+  `initMultiUser`（`apps/desktop/scripts/windows-directory-installer.mjs:109`）；`role.?based|\brbac\b` 只有一处文档命中
+  （`packages/api/remote-access/README.md:2` 的 "role-based policy decisions"，描述非 owner Peer 策略）；
+  `PrincipalMap`（`packages/typert/protocol/src/types.ts:455-461`）仍**只有 `owner`**。生产性非 owner 主体仍是
+  LiveShare 的 `share-viewer` 与 `device-hub` 的**设备**模型。整 UI 按角色权限控制评估见
+  `docs/role-based-ui-gating.md`（现为 admin/普通用户二元门；任意命名角色仍可纯插件实现，约 1–2 天）。
+- **适配**：`package.json` **0.3.27 → 0.3.28**；devDeps/dep 的 `@deepseek-ai/dsh*` 由 `^0.3.0-rc.1`
+  重定到 `^0.3.0-rc.2`（lockfile 同步）；`src/lib/api-filter.ts` 加 `'cuaAccess.animationsAvailable'`（**179 → 180**）、
+  删四个 `environmentOption.*`（**160 → 156**）、`WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.2'`；`tests/fixtures/wire-surface.json`
+  340 → **337**（`dshVersion` 同步）；`tests/wire-surface.spec.ts` 钉 **156 / 180 / 1 / 337**。**无 `src/seam/` 改动**，
+  `dist/client.js` 字节不变（51,830 B），只有 `dist/index.js` + map 因版本串变化。
+- **验证**：`vitest run` **25 文件 / 326 用例全绿**（Node 24.22.3；PATH 上的 node 是 24.20.0，低于引擎下限），
+  legacy `tests/runner.mjs` **40 passed**，`verify:imports` ok，`npm run build` 干净。**live 实测**（`npm pack`
+  tarball + 全新 `DSH_HOME` + 真 `dsh web` 0.3.0-rc.2）：匿名 `GET /` → **302 `/login`**、`/login` **200**、
+  匿名 `/api/auth/me` 与 `/api/pluginManager.listPlugins` **401**、`/?token=bogus` **401**；首访建号+登录 200，
+  管理员 `me.isAdmin=true`、capabilities **336 方法**（含 `cuaAccess.animationsAvailable`）；建普通用户 alice 201、
+  alice 登录 200 且 capabilities **156 方法**（管理员集合的真子集）；alice 调 `POST /api/pluginManager.listPlugins`
+  **403**（墙先拒），管理员同调用 **404**；alice 调 `/api/auth/admin/users` **403**；管理员 `GET /` 200（54,790 B，
+  含 `__DSH_BOOT__`）。336 / 156 即线面 337 / 用户 156 的在线复核。
+- **已知遗留（与插件无关）**：本机手工装配 profile 的客户端模块路由 `/plugins/@islibaodong/dsh-login/client.js`
+  有/无管理员 cookie 都是 **404**；`dsh plugin --profile web add <tgz>` 仍因
+  `[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: @deepseek-ai/dsh-subprocess-local, koffi, node-pty, protobufjs`
+  退出，profile 只能手工装配。浏览器半侧仍由 `tests/client-bundle.spec.ts` 覆盖。
+- **文档**：新增 `docs/adapt-dsh-0.3.0-rc.2.md`；README（en/zh）当前版本、0.3.28 说明、兼容表、
+  「上游多用户观察」与安全模型计数同步。
+- **发布**：`@islibaodong/dsh-login@0.3.28`（`latest`，`--access public --registry=https://registry.npmjs.org`）— 待发布。
+
 ## 2026-12-14 (scheduled watch) — DSH 0.3.0-rc.1 发布；适配并发布 dsh-login 0.3.27（线面 341 → 340，160/179/1；+0/−1，删除 rewind）
 
 - **检测**：`@deepseek-ai/dsh` 的 `latest` 与 `next` 同时变成 **0.3.0-rc.1**（发布

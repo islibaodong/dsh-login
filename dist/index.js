@@ -629,7 +629,7 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.3.0-rc.1";
+var WIRE_SURFACE_DSH_VERSION = "0.3.0-rc.2";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -878,21 +878,14 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "directoryPicker.createDirectory",
   "directoryPicker.list",
   "directoryPicker.pick",
-  // 0.2.3-alpha.4: the execution-environment option for a Session (which host
-  // its tool calls run on, and in which directory). Every method takes the
-  // Session as its first wire argument, which the Gateway resolves and the
-  // ownership guard checks; `setSelection` records only that Session's
-  // `workspace-root/change`, and the directory menu reads the registered
-  // environments through the Host's files API.
-  "environmentOption.clearSelection",
-  "environmentOption.listDirectories",
-  "environmentOption.setSelection",
-  "environmentOption.state",
-  // 0.3.0-alpha.1 renames `environmentOption.*` to `execHostOption.*` (the
-  // execution-host rename; the deprecated alias above stays on the wire for
-  // now). Same shape, same guarantee: every method takes the Session as its
-  // first wire argument, the Gateway resolves it and the ownership guard
-  // checks it.
+  // 0.3.0-alpha.1 renamed `environmentOption.*` to `execHostOption.*` (the
+  // execution-environment option for a Session: which host its tool calls run
+  // on, and in which directory); the deprecated alias survived until
+  // 0.3.0-rc.2, which removed it from the wire entirely. Same shape, same
+  // guarantee: every method takes the Session as its first wire argument, the
+  // Gateway resolves it, the ownership guard checks it, `setSelection` records
+  // only that Session's `workspace-root/change`, and the directory menu reads
+  // the registered environments through the Host's files API.
   "execHostOption.clearSelection",
   "execHostOption.listDirectories",
   "execHostOption.setSelection",
@@ -1044,6 +1037,10 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "cuaAccess.previewAvailable",
   "cuaAccess.sessionAppIcon",
   "cuaAccess.sessionApps",
+  // 0.3.0-rc.2 adds `animationsAvailable`, a host-wide display-preference read
+  // (`ui-cua.blockAnimations` in the current profile) that takes no Session; it
+  // stays with the host-native cuaAccess controls above.
+  "cuaAccess.animationsAvailable",
   // ── appCast: an application window's preview stream (0.3.0-alpha.1) ────────
   // `events(sessionId)` follows the window a Session's Agent selected, captured
   // through the Desktop's shared textures; `dismiss`/`retry` take an AppCastId +

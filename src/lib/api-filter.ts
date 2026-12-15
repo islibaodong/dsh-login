@@ -107,6 +107,15 @@
  * `4.2.0` in each vendored package's manifest). A deleted package is the one
  * drift that cannot be caught by a rename test, hence the explicit total pin.
  *
+ * 0.3.0-rc.2 is a consolidation cut of the same line: content moves (the
+ * computer-use packages leave `packages/experimental` for
+ * `packages/computer-use`) but the admission seams and Cordis 4.2.0 stay
+ * API-stable. The wire shrinks again to 337 methods (+1 / −4): the deprecated
+ * `environmentOption.*` alias family is removed (its `execHostOption.*`
+ * rename stays), and `cuaAccess.animationsAvailable` — a host-wide
+ * display-preference read with no session argument, alongside the rest of the
+ * host-native `cuaAccess` controls — joins the admin bucket.
+ *
  * `USER_ALLOWED ∪ ADMIN_ONLY_METHODS ∪ HOST_INTERNAL_METHODS` must equal the
  * registry exactly. tests/wire-surface.spec.ts enforces that against the
  * vendored snapshot (tests/fixtures/wire-surface.json) and, when a harness
@@ -117,7 +126,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.1'
+export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.2'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -309,19 +318,14 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // mutation guard, so a pick outside it is rejected at that call, not here.
   'commands.execute', 'commands.list',
   'directoryPicker.createDirectory', 'directoryPicker.list', 'directoryPicker.pick',
-  // 0.2.3-alpha.4: the execution-environment option for a Session (which host
-  // its tool calls run on, and in which directory). Every method takes the
-  // Session as its first wire argument, which the Gateway resolves and the
-  // ownership guard checks; `setSelection` records only that Session's
-  // `workspace-root/change`, and the directory menu reads the registered
-  // environments through the Host's files API.
-  'environmentOption.clearSelection', 'environmentOption.listDirectories',
-  'environmentOption.setSelection', 'environmentOption.state',
-  // 0.3.0-alpha.1 renames `environmentOption.*` to `execHostOption.*` (the
-  // execution-host rename; the deprecated alias above stays on the wire for
-  // now). Same shape, same guarantee: every method takes the Session as its
-  // first wire argument, the Gateway resolves it and the ownership guard
-  // checks it.
+  // 0.3.0-alpha.1 renamed `environmentOption.*` to `execHostOption.*` (the
+  // execution-environment option for a Session: which host its tool calls run
+  // on, and in which directory); the deprecated alias survived until
+  // 0.3.0-rc.2, which removed it from the wire entirely. Same shape, same
+  // guarantee: every method takes the Session as its first wire argument, the
+  // Gateway resolves it, the ownership guard checks it, `setSelection` records
+  // only that Session's `workspace-root/change`, and the directory menu reads
+  // the registered environments through the Host's files API.
   'execHostOption.clearSelection', 'execHostOption.listDirectories',
   'execHostOption.setSelection', 'execHostOption.state',
   // ── device directory: the caller's own browser registration (alpha.1) ──────
@@ -468,6 +472,10 @@ export const ADMIN_ONLY_METHODS: ReadonlySet<string> = new Set([
   // supported. They take a `sessionId` the upstream service does not bind to
   // the calling peer, so they stay with the rest of the consent surface.
   'cuaAccess.previewAvailable', 'cuaAccess.sessionAppIcon', 'cuaAccess.sessionApps',
+  // 0.3.0-rc.2 adds `animationsAvailable`, a host-wide display-preference read
+  // (`ui-cua.blockAnimations` in the current profile) that takes no Session; it
+  // stays with the host-native cuaAccess controls above.
+  'cuaAccess.animationsAvailable',
   // ── appCast: an application window's preview stream (0.3.0-alpha.1) ────────
   // `events(sessionId)` follows the window a Session's Agent selected, captured
   // through the Desktop's shared textures; `dismiss`/`retry` take an AppCastId +
