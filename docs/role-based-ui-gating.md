@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-11 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-16 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -515,6 +515,24 @@ multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 t
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
 boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-16 — daily watch at DSH 0.3.0-rc.2 (no newer release)
+
+No release after rc.2: npm `latest`/`next` = 0.3.0-rc.2 (`2026-12-14T08:54:51Z`), `alpha` =
+0.3.0-alpha.1, and GitHub's newest release is `dsh-v0.3.0-rc.2` (`2026-12-14T08:36:36Z`).
+`origin/master` is 40 commits past the tag with no newer tag. dsh-login **0.3.28** stays current
+(`master` == `origin/master` == `81992ed978`, tag `v0.3.28` → `117bfe7`). Today's re-checks:
+wire re-dump **337 == 337** (fixture byte-identical, buckets **156 / 180 / 1**), `PrincipalMap`
+still **owner only** (`packages/typert/protocol/src/types.ts:455-461`), the same **2
+informational multi-user/RBAC hits** in `packages apps`
+(`packages/api/remote-access/README.md:2` and the NSIS `initMultiUser` macro at
+`apps/desktop/scripts/windows-directory-installer.mjs:109`), and the full suite **25 files / 326
+tests green** (imports 30/30, legacy runner 40, `dist/` byte-clean, Node 24.22.3).
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**. Post-rc.2 `master` adds the
+`account-greeting` home headline (`8af1ae3c02`), cosmetic and not multi-user.
 
 ### 2026-12-12 — re-checked at DSH 0.3.0-alpha.1 (feature wave; adapted as dsh-login 0.3.25)
 

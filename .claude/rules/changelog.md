@@ -1,3 +1,47 @@
+## 2026-12-16 (scheduled watch) — no new DSH release after 0.3.0-rc.2; 0.3.28 stays current; wire 337 and 25/326 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-16T04:00:01.222Z` / `12:00:01 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-14 rc.2 release):
+  - npm: `@deepseek-ai/dsh` `latest` = `next` = **0.3.0-rc.2** (published
+    `2026-12-14T08:54:51.188Z`); `alpha` = 0.3.0-alpha.1; the published version list still ends at
+    rc.2. `@islibaodong/dsh-login` `latest` = **0.3.28** (`2026-12-15T04:12:00.263Z`).
+  - Git/GitHub: newest remote tag stays **`dsh-v0.3.0-rc.2`** →
+    `3c8592f5417a5cb74e52832ac656260f3a3b58ee`; `origin/master` = **`5cbf6b8d61`**, **40 commits
+    past the tag** but no newer tag; GitHub releases' newest entry is **`dsh-v0.3.0-rc.2`**
+    (`2026-12-14T08:36:36Z`). The local checkout is still detached at alpha.1
+    (`741a7ae1a5`), its pre-existing `M CLAUDE.md` / `?? bz.md` untouched. Verification used a
+    worktree at rc.2 (`E:\code\deepseek-harness-wt-03rc2`); the wire dump read the rc.2 build
+    artifacts still present in `E:\code\deepseek-harness`.
+  - dsh-login: local `master` == `origin/master` == **`81992ed978`**, tree clean; tag **`v0.3.28`**
+    → `117bfe7`.
+- **Local runtime**: the GUI at **127.0.0.1:3080** still serves **core auth, not this plugin**:
+  `/` → **401**, `/login` → **404**; unchanged from the 12-11 probe, so compatibility evidence is
+  the suite, the dump and the fixture.
+- Drift radar: `node scripts/dump-wire-surface.mjs --checkout E:\code\deepseek-harness --version
+  0.3.0-rc.2` → **337 methods**, fixture **byte-identical** (`git status`/`git diff` empty; SHA-256
+  `9D4B10DD71997B7987F3844BCF991304DE3E76951E5B6CED1CA88C4F1D7118C6`). Buckets stay **156 user /
+  180 admin / 1 host-internal**, pinned at `tests/wire-surface.spec.ts:74-75,83`;
+  `WIRE_SURFACE_DSH_VERSION` is still `0.3.0-rc.2`.
+- Verification (Node **24.22.3** via `D:\NVM\nvm\v24.22.3`): `vitest run` **25 files / 326 tests
+  green**; legacy `tests/runner.mjs` **40 passed**; `verify:imports` **30 ok / 0 fail**;
+  `npm run build` green and **`dist/` byte-clean**.
+- Multi-user / RBAC at rc.2: unchanged — `PrincipalMap` still declares **owner only**
+  (`packages/typert/protocol/src/types.ts:455-461`); case-insensitive grep
+  `multi.?user|multiuser|role.?based|\brbac\b` over `packages apps` = **2 informational hits**
+  (`packages/api/remote-access/README.md:2` — role-based policy for non-owner Peers — and NSIS
+  `initMultiUser` at `apps/desktop/scripts/windows-directory-installer.mjs:109`); no native
+  account store, login UI or role model. Whole-UI role gating stays **feasible in-plugin and
+  already shipped** as the binary admin/ordinary `uiRoleGate`; arbitrary named roles remain the
+  `docs/role-based-ui-gating.md` §2 work (≈1–2 days; presentation-only, the `/api` allow-list is
+  the real boundary). Post-rc.2 `master` adds 40 commits, including
+  `8af1ae3c02 feat(web): greet signed-in accounts on the blank home` — a cosmetic greeting from
+  the DeepSeek account plugin, **not** local multi-user; watch it for the next release.
+- README / README.zh.md verified current (**0.3.28 / rc.2 / 25 files 326 tests / wire 337 /
+  156-180-1**) — no edit. `docs/role-based-ui-gating.md` gets the 2026-12-16 re-check entry and a
+  refreshed header date.
+- **Conclusion: no new DSH version after 0.3.0-rc.2 (0.3.28 shipped on 12-15) → no adaptation, no
+  version bump, no npm publish (`.env` token untouched). Docs-only commit.**
+
 ## 2026-12-15 (scheduled watch) — DSH 0.3.0-rc.2 发布；适配并发布 dsh-login 0.3.28（线面 340 → 337，156/180/1；+1/−4）
 
 - **检测**：`@deepseek-ai/dsh` 的 `latest` 与 `next` 同时变为 **0.3.0-rc.2**（发布
