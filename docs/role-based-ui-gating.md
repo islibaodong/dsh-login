@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-16 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-17 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -511,6 +511,27 @@ is alpha.4. dsh-login **0.3.23** stays current (`master` == `origin/master` == `
 byte-identical, buckets **151 / 164 / 1**), `PrincipalMap` still **owner only**
 (`packages/typert/protocol/src/types.ts:455`, entry at `:457`), the same **2 informational
 multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 tests green**.
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-17 — DSH 0.3.0-rc.3 released (adapted as dsh-login 0.3.29)
+
+DSH moved: `dsh-v0.3.0-rc.2` → `dsh-v0.3.0-rc.3` = `181d6850adc0aee018af2e4d66def7f42f23e3be`
+(2026-12-16 14:24:43 +0800, merge of PR #10635); npm `latest`/`next` = 0.3.0-rc.3 (published
+2026-12-16T08:47:19Z), `alpha` stays 0.3.0-alpha.1. dsh-login **0.3.29** re-cut the wire to
+**158 / 180 / 1 of 339**: `userQuestions.holdTimeout` and `userQuestions.watchTimeout` were added
+(both agent-scoped, `assertLiveRoot(agent)`, so both user-reachable), nothing removed. The eleven
+seam packages changed only `package.json` version fields (17 files, +17/−17), so the index
+transform seam did not move; `PrincipalMap` still declares **owner only**
+(`packages/typert/protocol/src/types.ts:455-461`), and the same **2 informational multi-user/RBAC
+hits** remain (`packages/api/remote-access/README.md:2` and the NSIS `initMultiUser` macro at
+`apps/desktop/scripts/windows-directory-installer.mjs:109`). Repo checks: full suite **25 files /
+326 tests green**, legacy runner 40, imports ok, `dist/` byte-clean, Node 24.22.3. Live packed-tarball
+boot on the rc.3 CLI: anonymous `/` → **302 `/login`**, `/login` **200**, anonymous `/api/auth/me`
+**401**, admin capabilities **338** vs alice **158** (strict subset, both new methods), alice **403**
+on `pluginManager.listPlugins`, admin **404** on the same call.
 
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real

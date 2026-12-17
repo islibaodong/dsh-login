@@ -1,7 +1,7 @@
 {
-  "dshVersion": "0.3.0-rc.2",
+  "dshVersion": "0.3.0-rc.3",
   "source": "TypertRemoteMap keys across packages/**/lib/typert.remote-client.d.ts in the @deepseek-ai/dsh monorepo",
-  "count": 337,
+  "count": 339,
   "methods": [
     "account.cancelSignIn",
     "account.getBalance",
@@ -321,6 +321,8 @@
     "toolResults.watch",
     "userQuestions.answer",
     "userQuestions.attachWait",
+    "userQuestions.holdTimeout",
+    "userQuestions.watchTimeout",
     "web.listProviders",
     "workspace.archiveAllSessions",
     "workspace.archiveSession",

@@ -629,7 +629,7 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.3.0-rc.2";
+var WIRE_SURFACE_DSH_VERSION = "0.3.0-rc.3";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -930,6 +930,8 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── the agent's ask-the-user dialog ───────────────────────────────────────
   "userQuestions.answer",
   "userQuestions.attachWait",
+  "userQuestions.holdTimeout",
+  "userQuestions.watchTimeout",
   // ── toolResults: the Session's own tool-result trajectory stream ──────────
   "toolResults.watch",
   // ── deepseek-chat-import: the conversation-archive importer's limits ───────

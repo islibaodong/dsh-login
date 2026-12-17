@@ -71,7 +71,7 @@ describe('wire surface classification', () => {
   it('keeps the bucket sizes deliberate', () => {
     // A silent shrink here means a user feature was demoted without a test
     // change; a silent growth means the admin boundary moved.
-    expect(USER_ALLOWED.size).toBe(156)
+    expect(USER_ALLOWED.size).toBe(158)
     expect(ADMIN_ONLY_METHODS.size).toBe(180)
     expect(HOST_INTERNAL_METHODS.size).toBe(1)
   })
@@ -80,7 +80,7 @@ describe('wire surface classification', () => {
     const checkout = liveCheckout()
     if (checkout === undefined) {
       // No checkout on this machine: the vendored snapshot is the authority.
-      expect(snapshotMethods.length).toBe(337)
+      expect(snapshotMethods.length).toBe(339)
       return
     }
     const live = enumerateWireSurface(checkout)

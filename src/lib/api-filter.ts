@@ -126,7 +126,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.2'
+export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.3'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -356,7 +356,7 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // so it is session-scoped like `actionCards.act`.
   'pluginRecommendations.describe',
   // ── the agent's ask-the-user dialog ───────────────────────────────────────
-  'userQuestions.answer', 'userQuestions.attachWait',
+'userQuestions.answer', 'userQuestions.attachWait', 'userQuestions.holdTimeout', 'userQuestions.watchTimeout',
   // ── toolResults: the Session's own tool-result trajectory stream ──────────
   'toolResults.watch',
   // ── deepseek-chat-import: the conversation-archive importer's limits ───────

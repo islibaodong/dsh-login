@@ -1,3 +1,54 @@
+## 2026-12-17 (scheduled watch) — DSH 0.3.0-rc.3 发布；适配并发布 dsh-login 0.3.29（线面 337 → 339，158/180/1；+2/−0）
+
+- **检测**：`@deepseek-ai/dsh` 的 `latest` 与 `next` 同时变为 **0.3.0-rc.3**（发布
+  `2026-12-16T08:47:19.301Z` / 16:47:19 +0800），`alpha` 仍是 0.3.0-alpha.1；本地 checkout tag 为
+  **`dsh-v0.3.0-rc.3`** → `181d6850adc0aee018af2e4d66def7f42f23e3be`（**2026-12-16 14:24:43 +0800**，
+  Merge PR #10635）。距 `dsh-v0.3.0-rc.2` 共 **98 commits（84 非 merge）/ 713 文件 / +6,445 −1,665**
+  （仅 packages+apps：628 文件 / +5,259 −1,139）；Node 下限不变（`^24.22.3 || >=26.13.1`）。
+- **变更内容**：vendor 升级（cordis 4.2.0 → **4.2.1**、schemastery 3.20.0 → **3.20.1**、
+  include/loader 1.2.0 → **1.2.1**，均在既有 peer 范围内）；计算机使用默认启用与审批超时特性
+  （`#10592 feat/cua-approval-timeout`，新增 `userQuestions` 问题截止时间及
+  `question-deadline.ts`）、CUA / app-cast 一批修复、`#10622 chat-web-tools-only-030`。无新增/删除包。
+  十一条准入 seam 包（`api/**`、`typert/**`、`host/webserver`、`host/frontend-static`、
+  `client/ui-settings`、`client/locale`、`host/credentials`、`host/settings`、`host/session`、
+  `host/scope`、`connection`）共 **17 文件 +17/−17，全是 `package.json` 版本字段**；无 `@Remote`
+  声明或运行时准入 seam 变化。
+- **线面分类**：新增 `userQuestions.holdTimeout`（`holdTimeout(agent: Agent, id: QuestionTimeoutId):
+  boolean`）与 `userQuestions.watchTimeout`（`@Remote({ mode: 'stream' }) async
+  *watchTimeout(agent: Agent, id: QuestionTimeoutId, signal: AbortSignal):
+  AsyncIterable<QuestionTimeoutEvent>`）；两者与既有 `answer`/`attachWait` 一样按 agent 作用域
+  （`assertLiveRoot(agent)`），均归 **`USER_ALLOWED`**。337 → **339**（+2/−0），重新切分
+  **158 user / 180 admin / 1 host-internal**；无删除。`WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.3'`，
+  夹具 `dshVersion`/`count` 同步，`tests/wire-surface.spec.ts` 钉 **158 / 180 / 1 / 339**。
+- **上游多用户/RBAC 仍缺席**：对 tag 全量 grep `multi.?user|multiuser` 只有**一处**命中——NSIS
+  `initMultiUser`（`apps/desktop/scripts/windows-directory-installer.mjs:109`）；`role.?based|\brbac\b`
+  只有**一处**文档命中（`packages/api/remote-access/README.md:2`，非 owner Peer 策略）。
+  `PrincipalMap`（`packages/typert/protocol/src/types.ts:455-461`）仍**只有 `owner`**；生产性非
+  owner 主体仍是 LiveShare 的 `share-viewer` 与 `device-hub` 的**设备**模型。dsh-login 仍是唯一
+  多用户/角色层；整 UI 按角色门评估见 `docs/role-based-ui-gating.md`（现为 admin/普通用户二元门，
+  任意命名角色仍可纯插件实现，约 1–2 天）。
+- **适配**：`package.json` **0.3.28 → 0.3.29**；devDeps/dep 的 `@deepseek-ai/dsh*` 由 `^0.3.0-rc.2`
+  重定到 `^0.3.0-rc.3`（lockfile 同步，npm install 变更 403 个包）；`src/lib/api-filter.ts` 加
+  `'userQuestions.holdTimeout'`、`'userQuestions.watchTimeout'`（**156 → 158**），
+  `WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.3'`；`tests/fixtures/wire-surface.json` 337 → **339**；
+  `tests/wire-surface.spec.ts` 钉 **158 / 180 / 1 / 339**。**无 `src/seam/` 改动**，
+  `dist/client.js` 字节不变，只有 `dist/index.js` + map 因版本串变化。
+- **验证**：`vitest run` **25 文件 / 326 用例全绿**（Node 24.22.3）；legacy `tests/runner.mjs`
+  **40 passed**；`verify:imports` ok；`npm run build` 干净。**live 实测**（`npm pack` tarball +
+  全新 `DSH_HOME` + 真 `dsh web` 0.3.0-rc.3，端口 3999）：匿名 `GET /` → **302 `/login`**、`/login`
+  **200**、匿名 `GET /api/auth/me` 与 `POST /api/pluginManager.listPlugins` **401**、`/?token=bogus`
+  **401**；首访 setup **200**，管理员 `me.isAdmin=true`、capabilities **338 方法**（含两个新
+  `userQuestions` 方法）；建普通用户 alice **201**、alice 登录 **200** 且 capabilities **158 方法**
+  （管理员集合的真子集，含两个新方法）；alice 调 `POST /api/pluginManager.listPlugins` **403**，
+  管理员同调用 **404**；alice 调 `/api/auth/admin/users` **403**；管理员 `GET /` **200**
+  （55,982 B，含 `__DSH_BOOT__`）。338 / 158 即线面 339 / 用户 158 的在线复核。
+- **已知遗留（与插件无关，延续自 rc.1/rc.2）**：手工装配 profile 的客户端模块路由
+  `/plugins/@islibaodong/dsh-login/client.js` 仍为 **404**（本次复测）；浏览器半侧仍由
+  `tests/client-bundle.spec.ts` 覆盖。
+- **文档**：新增 `docs/adapt-dsh-0.3.0-rc.3.md`；README（en/zh）当前版本、0.3.29 说明、兼容表、
+  安全模型计数（158 / 339）与「上游多用户观察」同步；`docs/role-based-ui-gating.md` 追加
+  2026-12-17 re-check 并更新头日期。
+
 ## 2026-12-16 (scheduled watch) — no new DSH release after 0.3.0-rc.2; 0.3.28 stays current; wire 337 and 25/326 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-16T04:00:01.222Z` / `12:00:01 +0800`).
