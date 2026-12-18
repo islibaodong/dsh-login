@@ -44,6 +44,10 @@
 - **文档**：新增 `docs/adapt-dsh-0.3.0-rc.4.md`；README（en/zh）当前版本、0.3.30 说明、兼容表、
   安全模型计数（158 / 339）与「上游多用户观察」同步（注明 rc.4 在 npm 为 `next`、`latest` 仍
   rc.3）；`docs/role-based-ui-gating.md` 追加 2026-12-18 re-check 并更新头日期。
+- **发布**：`@islibaodong/dsh-login@0.3.30`（`latest`，`--access public
+  --registry=https://registry.npmjs.org`），shasum `69a51280ae28702f06b4aac81b751d640e87322f`，
+  41 文件（含 `prepack` 重建的 `dist/`），npm 上线时间 `2026-12-18T04:13:30.360Z`；tag `v0.3.30`
+  → `266a3f5`；GitHub Release「DSH 0.3.0-rc.4 适配 · 0.3.30」；CI run `50222691603` success。
 
 ## 2026-12-17 (scheduled watch) — DSH 0.3.0-rc.3 发布；适配并发布 dsh-login 0.3.29（线面 337 → 339，158/180/1；+2/−0）
 
