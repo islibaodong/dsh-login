@@ -126,7 +126,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.3'
+export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.4'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may

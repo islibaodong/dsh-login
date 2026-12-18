@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-17 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-18 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -511,6 +511,29 @@ is alpha.4. dsh-login **0.3.23** stays current (`master` == `origin/master` == `
 byte-identical, buckets **151 / 164 / 1**), `PrincipalMap` still **owner only**
 (`packages/typert/protocol/src/types.ts:455`, entry at `:457`), the same **2 informational
 multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 tests green**.
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-18 — DSH 0.3.0-rc.4 released (adapted as dsh-login 0.3.30)
+
+DSH moved: `dsh-v0.3.0-rc.3` → `dsh-v0.3.0-rc.4` = `22a53e17f6b4c38096bfa655da76c46f2f9887b3`
+(2026-12-17 18:45:39 +0800, merge of PR #10727); npm `next` = 0.3.0-rc.4 (published
+2026-12-17T12:17:16Z), `latest` stays 0.3.0-rc.3, `alpha` stays 0.3.0-alpha.1. The range is
+**4 commits (2 non-merge), 462 files, +526/−488**: the release version bump and a backported bash
+runtime-description fix (`tool-bash` / `ui-tool`), neither `@Remote`-decorated. dsh-login **0.3.30**
+keeps the wire at **158 / 180 / 1 of 339** (fixture re-dumps identically); the eleven seam packages
+changed only `package.json` version fields (17 files, +17/−17), so the index transform seam did not
+move. `PrincipalMap` still declares **owner only** (`packages/typert/protocol/src/types.ts:455-461`),
+and the same **2 informational multi-user/RBAC hits** remain
+(`packages/api/remote-access/README.md:2` and the NSIS `initMultiUser` macro at
+`apps/desktop/scripts/windows-directory-installer.mjs:109`). Repo checks: full suite **25 files /
+326 tests green**, legacy runner 40, imports ok, `dist/` byte-clean, `dist/client.js` byte-identical
+(50,396 B), Node 24.22.3. Live packed-tarball boot on the rc.4 CLI: anonymous `/` → **302 `/login`**,
+`/login` **200**, anonymous `/api/auth/me` **401**, `/?token=bogus` **401**, admin capabilities
+**338** vs alice **158** (strict subset), alice **403** on `pluginManager.listPlugins` and on
+`/api/auth/admin/users`, admin **404** on `pluginManager.listPlugins`.
 
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real

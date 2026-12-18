@@ -1,3 +1,50 @@
+## 2026-12-18 (scheduled watch) — DSH 0.3.0-rc.4 发布；适配并发布 dsh-login 0.3.30（线面保持 339，158/180/1；+0/−0）
+
+- **检测**：`@deepseek-ai/dsh` 的 `next` 变为 **0.3.0-rc.4**（发布
+  `2026-12-17T12:17:16.542Z` / 20:17 +0800），`latest` 仍是 0.3.0-rc.3，`alpha` 仍是 0.3.0-alpha.1；
+  GitHub prerelease `dsh-v0.3.0-rc.4` 发布于 `2026-12-17T11:51:53Z`。本地 checkout tag
+  **`dsh-v0.3.0-rc.4`** → `22a53e17f6b4c38096bfa655da76c46f2f9887b3`（**2026-12-17 18:45:39 +0800**，
+  Merge PR #10727）。距 `dsh-v0.3.0-rc.3` 共 **4 commits（2 非 merge）/ 462 文件 / +526 −488**
+  （仅 packages+apps：460 文件 / +523 −485）；Node 下限不变（`^24.22.3 || >=26.13.1`）。
+- **变更内容**：两个非 merge 提交为发布版本号提交 `8039a8d2a7 release(dsh): 0.3.0-rc.4` 与
+  `8cf7820f06 fix(bash): backport optional runtime descriptions to DSH 0.3.0`（PR #10729，涉及
+  `packages/shell/tool-bash`、`packages/client/ui-tool` 及一个会话快照），无新增/删除包，vendor
+  （cordis 4.2.1 / schemastery 3.20.1 / include+loader 1.2.1）与 `pnpm-lock.yaml` 与 rc.3 相同。
+  十一条准入 seam 包（`api/**`、`typert/**`、`host/webserver`、`host/frontend-static`、
+  `client/ui-settings`、`client/locale`、`host/credentials`、`host/settings`、`host/session`、
+  `host/scope`、`connection`）共 **17 文件 +17/−17，全是 `package.json` 版本字段**；无 `@Remote`
+  声明或运行时准入 seam 变化。
+- **线面分类**：wire 面 **339 → 339**（+0/−0），fixture 重新 dump 与 rc.3 逐字节一致；桶保持
+  **158 user / 180 admin / 1 host-internal**。`WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.4'`，夹具
+  `dshVersion` 同步，`tests/wire-surface.spec.ts` 仍钉 **158 / 180 / 1 / 339**。
+- **上游多用户/RBAC 仍缺席**：对 tag 全量 grep `multi.?user|multiuser` 只有相同**一处**命中——NSIS
+  `initMultiUser`（`apps/desktop/scripts/windows-directory-installer.mjs:109`）；
+  `role.?based|\brbac\b` 只有相同**一处**文档命中（`packages/api/remote-access/README.md:2`，
+  非 owner Peer 策略）。`PrincipalMap`（`packages/typert/protocol/src/types.ts:455-461`）仍
+  **只有 `owner`**；dsh-login 仍是唯一多用户/角色层。整 UI 按角色门评估见
+  `docs/role-based-ui-gating.md`（现为 admin/普通用户二元门，任意命名角色仍可纯插件实现，约 1–2 天）。
+- **适配**：`package.json` **0.3.29 → 0.3.30**；devDeps/dep 的 `@deepseek-ai/dsh*` 由 `^0.3.0-rc.3`
+  重定到 `^0.3.0-rc.4`（lockfile 同步，npm install 变更 391 个包）；
+  `WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.4'`；`tests/fixtures/wire-surface.json` 仅 `dshVersion`
+  更新。**无 `src/seam/` 改动、无分类清单改动**，`dist/client.js` 字节不变（50,396 B），只有
+  `dist/index.js` + map 因版本串变化。
+- **验证**：`vitest run` **25 文件 / 326 用例全绿**（Node 24.22.3）；legacy `tests/runner.mjs`
+  **40 passed**；`verify:imports` ok；`npm run build` 干净。**live 实测**（`npm pack` tarball +
+  全新 `DSH_HOME` + 真 `dsh web` 0.3.0-rc.4，端口 3999，使用 profile 内已安装的 rc.4 CLI）：匿名
+  `GET /` → **302 `/login`**、`/login` **200**、匿名 `GET /api/auth/me` 与
+  `POST /api/pluginManager.listPlugins` **401**、`/?token=bogus` **401**；首访 setup **200**，
+  管理员 `me.isAdmin=true`、capabilities **338 方法**；建普通用户 alice **201**、alice 登录
+  **200** 且 capabilities **158 方法**（管理员集合的真子集）；alice 调
+  `POST /api/pluginManager.listPlugins` **403**，管理员同调用 **404**；alice 调
+  `/api/auth/admin/users` **403**；管理员 `GET /` **200**（55,982 B，含 `__DSH_BOOT__`）。
+  338 / 158 即线面 339 / 用户 158 的在线复核。
+- **启动注意**：直接从源码 checkout 运行 `dsh web` 会在加载 profile 前失败（`client-modules: 78
+  client packages failed to compose: client bundles not found; run pnpm run build before launch`，
+  另有 `cua-windows` 缺少 .NET SDK）；改用 profile 内已安装的 rc.4 CLI 启动成功，与插件无关。
+- **文档**：新增 `docs/adapt-dsh-0.3.0-rc.4.md`；README（en/zh）当前版本、0.3.30 说明、兼容表、
+  安全模型计数（158 / 339）与「上游多用户观察」同步（注明 rc.4 在 npm 为 `next`、`latest` 仍
+  rc.3）；`docs/role-based-ui-gating.md` 追加 2026-12-18 re-check 并更新头日期。
+
 ## 2026-12-17 (scheduled watch) — DSH 0.3.0-rc.3 发布；适配并发布 dsh-login 0.3.29（线面 337 → 339，158/180/1；+2/−0）
 
 - **检测**：`@deepseek-ai/dsh` 的 `latest` 与 `next` 同时变为 **0.3.0-rc.3**（发布
