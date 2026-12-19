@@ -8,6 +8,8 @@
  * browser bundle, not here.
  */
 
+import { LOGIN_I18N_SCRIPT, LOGIN_LOCALE_SELECT, localizeLoginPage, type LoginLocale } from './login-i18n.ts'
+
 /**
  * Plugin board ambience: tiles are laid out inside the dark pane by inline
  * JS (snapped to the grid).
@@ -457,8 +459,8 @@ interface PageOptions {
 }
 
 /** Shared page shell: dark DSH story pane + light form pane. */
-function renderPage(opts: PageOptions): string {
-  return `<!DOCTYPE html>
+function renderPage(opts: PageOptions, locale: LoginLocale = 'zh'): string {
+  const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -496,7 +498,7 @@ function renderPage(opts: PageOptions): string {
         <h1>${opts.heading}</h1>
         <div class="subtitle">${opts.subtitle}</div>
         <div class="error" id="error" role="alert"></div>
-        <form id="authForm">${opts.fields}</form>
+        <form id="authForm">${LOGIN_LOCALE_SELECT}${opts.fields}</form>
       </div>
     </section>
   </main>
@@ -504,10 +506,12 @@ function renderPage(opts: PageOptions): string {
   <script>${BOARD_JS}</script>
 </body>
 </html>`
+  const localized = localizeLoginPage(html, locale)
+  return localized.replace('</body>', `<script>${LOGIN_I18N_SCRIPT}</script>\n</body>`)
 }
 
 /** Login page: username + password, POSTs {username, password}. */
-export function renderLoginPage(): string {
+export function renderLoginPage(locale: LoginLocale = 'zh'): string {
   return renderPage({
     title: 'DSH 登录',
     heading: '登录 DSH',
@@ -531,9 +535,9 @@ export function renderLoginPage(): string {
 
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      error.textContent = '';
+      error.textContent = window.dshLoginTranslate('');
       submit.disabled = true;
-      submit.textContent = '验证中…';
+      submit.textContent = window.dshLoginTranslate('验证中…');
       try {
         var res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -543,28 +547,28 @@ export function renderLoginPage(): string {
         if (res.ok) {
           window.location = '/';
         } else if (res.status === 401) {
-          error.textContent = '用户名或密码错误';
+          error.textContent = window.dshLoginTranslate('用户名或密码错误');
           password.value = '';
           password.focus();
         } else if (res.status === 400) {
-          error.textContent = '请求无效';
+          error.textContent = window.dshLoginTranslate('请求无效');
         } else if (res.status === 500) {
-          error.textContent = '尚未创建任何用户，请刷新页面完成初始化';
+          error.textContent = window.dshLoginTranslate('尚未创建任何用户，请刷新页面完成初始化');
         } else {
-          error.textContent = '未知错误';
+          error.textContent = window.dshLoginTranslate('未知错误');
         }
       } catch (err) {
-        error.textContent = '网络错误，请重试';
+        error.textContent = window.dshLoginTranslate('网络错误，请重试');
       } finally {
         submit.disabled = false;
-        submit.textContent = '登录';
+        submit.textContent = window.dshLoginTranslate('登录');
       }
     });`,
-  })
+  }, locale)
 }
 
 /** First-time setup page: creates the admin account via {username, password}. */
-export function renderSetupPage(): string {
+export function renderSetupPage(locale: LoginLocale = 'zh'): string {
   return renderPage({
     title: 'DSH 初始化',
     heading: '初始化 DSH',
@@ -593,23 +597,23 @@ export function renderSetupPage(): string {
 
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      error.textContent = '';
+      error.textContent = window.dshLoginTranslate('');
       if (username.value.length < 1) {
-        error.textContent = '用户名不能为空';
+        error.textContent = window.dshLoginTranslate('用户名不能为空');
         return;
       }
       if (pw.value.length < 1) {
-        error.textContent = '密码不能为空';
+        error.textContent = window.dshLoginTranslate('密码不能为空');
         return;
       }
       if (pw.value !== cf.value) {
-        error.textContent = '两次输入的密码不一致';
+        error.textContent = window.dshLoginTranslate('两次输入的密码不一致');
         cf.value = '';
         cf.focus();
         return;
       }
       submit.disabled = true;
-      submit.textContent = '创建中…';
+      submit.textContent = window.dshLoginTranslate('创建中…');
       try {
         var res = await fetch('/api/auth/setup', {
           method: 'POST',
@@ -619,18 +623,18 @@ export function renderSetupPage(): string {
         if (res.ok) {
           window.location = '/';
         } else if (res.status === 403) {
-          error.textContent = '初始化已完成，请直接登录';
+          error.textContent = window.dshLoginTranslate('初始化已完成，请直接登录');
         } else if (res.status === 400) {
-          error.textContent = '请求无效（用户名限字母、数字、下划线和连字符，最长 32 位）';
+          error.textContent = window.dshLoginTranslate('请求无效（用户名限字母、数字、下划线和连字符，最长 32 位）');
         } else {
-          error.textContent = '未知错误';
+          error.textContent = window.dshLoginTranslate('未知错误');
         }
       } catch (err) {
-        error.textContent = '网络错误，请重试';
+        error.textContent = window.dshLoginTranslate('网络错误，请重试');
       } finally {
         submit.disabled = false;
-        submit.textContent = '创建账户';
+        submit.textContent = window.dshLoginTranslate('创建账户');
       }
     });`,
-  })
+  }, locale)
 }

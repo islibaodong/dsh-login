@@ -13,7 +13,7 @@ export interface UserRecord {
   disabled?: boolean
 }
 
-const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{1,32}$/
+const USERNAME_PATTERN = /^(?:[a-zA-Z0-9_-]{1,32}|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]{1,64})$/
 const KEY_LEN = 64
 
 function hashPassword(password: string, saltHex: string): string {

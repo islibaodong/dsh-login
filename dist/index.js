@@ -156,7 +156,7 @@ var SessionStore = class {
 
 // src/state/users.ts
 import { randomBytes as randomBytes2, scryptSync, timingSafeEqual } from "node:crypto";
-var USERNAME_PATTERN = /^[a-zA-Z0-9_-]{1,32}$/;
+var USERNAME_PATTERN = /^(?:[a-zA-Z0-9_-]{1,32}|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]{1,64})$/;
 var KEY_LEN = 64;
 function hashPassword(password, saltHex) {
   return scryptSync(password, Buffer.from(saltHex, "hex"), KEY_LEN).toString("hex");
@@ -2858,6 +2858,170 @@ function createAdminRoutes(deps) {
   return routes;
 }
 
+// src/http/login-i18n.ts
+var LOGIN_LOCALES = ["zh", "en", "ru"];
+var TEXT = {
+  "\u591A\u7528\u6237\u767B\u5F55\u7F51\u5173\uFF0C\u800C\u8FD9\u9053\u95E8\u672C\u8EAB\u4E5F\u662F\u4E00\u4E2A\u63D2\u4EF6\u3002": {
+    en: "A multi-user login gateway, and this gate is itself a plugin.",
+    ru: "\u041C\u043D\u043E\u0433\u043E\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u0438\u0439 \u0432\u0445\u043E\u0434, \u0438 \u044D\u0442\u0430 \u0434\u0432\u0435\u0440\u044C \u0441\u0430\u043C\u0430 \u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043F\u043B\u0430\u0433\u0438\u043D\u043E\u043C."
+  },
+  "DSH \u7684 Web GUI \u6309\u300C\u5355\u7528\u6237\u3001localhost\u300D\u8BBE\u8BA1\u2014\u2014\u4E00\u65E6\u66B4\u9732\u5230\u7F51\u7EDC\uFF0C\u4EFB\u4F55\u4EBA\u90FD\u80FD\u6253\u5F00\u5B83\u3002dsh-login \u52A0\u4E00\u9053\u767B\u5F55\u5899\uFF0C\u628A\u5B83\u53D8\u6210\u5B89\u5168\u7684\u591A\u7528\u6237\u90E8\u7F72\u3002": {
+    en: "The DSH Web GUI was designed for a single user on localhost. Once exposed to the network, anyone could open it. dsh-login adds a login wall and turns it into a secure multi-user deployment.",
+    ru: "Web GUI DSH \u0441\u043E\u0437\u0434\u0430\u043D \u0434\u043B\u044F \u043E\u0434\u043D\u043E\u0433\u043E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u043D\u0430 localhost. \u041F\u043E\u0441\u043B\u0435 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u0432 \u0441\u0435\u0442\u0438 \u0435\u0433\u043E \u043C\u043E\u0433 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0442\u043E \u0443\u0433\u043E\u0434\u043D\u043E. dsh-login \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442 \u0441\u0442\u0435\u043D\u0443 \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u0438 \u0438 \u043F\u0440\u0435\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u0435\u0433\u043E \u0432 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0435 \u043C\u043D\u043E\u0433\u043E\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u043E\u0435 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044B\u0432\u0430\u043D\u0438\u0435."
+  },
+  "\u767B\u5F55\u5899": { en: "Login wall", ru: "\u0421\u0442\u0435\u043D\u0430 \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u0438" },
+  "\u9875\u9762\u3001\u9759\u6001\u8D44\u6E90\u3001API \u4E0E WebSocket \u5168\u90E8\u8981\u6C42\u6709\u6548\u4F1A\u8BDD\uFF0C\u672A\u767B\u5F55\u4E00\u5F8B\u56DE\u5230\u8FD9\u9053\u95E8": {
+    en: "Pages, static resources, the API and WebSockets all require a valid session; unauthenticated visitors return to this gate",
+    ru: "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u044B, \u0441\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u0440\u0435\u0441\u0443\u0440\u0441\u044B, API \u0438 WebSocket \u0442\u0440\u0435\u0431\u0443\u044E\u0442 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0443\u044E \u0441\u0435\u0441\u0441\u0438\u044E; \u0431\u0435\u0437 \u043D\u0435\u0451 \u0432\u0441\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u044E\u0442\u0441\u044F \u0441\u044E\u0434\u0430"
+  },
+  "\u4F1A\u8BDD\u9694\u79BB": { en: "Session isolation", ru: "\u0418\u0437\u043E\u043B\u044F\u0446\u0438\u044F \u0441\u0435\u0441\u0441\u0438\u0439" },
+  "\u666E\u901A\u7528\u6237\u53EA\u770B\u5230\u81EA\u5DF1\u7684\u5BF9\u8BDD\u3001\u5B50\u4EE3\u7406\u4E0E\u5DE5\u4F5C\u533A\uFF1B\u51ED\u636E\u3001\u5BBF\u4E3B\u8BBE\u7F6E\u7B49\u7BA1\u7406\u57DF\u6574\u4F53\u7981\u7528": {
+    en: "Regular users see only their own conversations, subagents and workspaces; credentials, host settings and other admin areas are disabled",
+    ru: "\u041E\u0431\u044B\u0447\u043D\u044B\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0432\u0438\u0434\u044F\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0441\u0432\u043E\u0438 \u0434\u0438\u0430\u043B\u043E\u0433\u0438, \u0441\u0443\u0431\u0430\u0433\u0435\u043D\u0442\u043E\u0432 \u0438 \u0440\u0430\u0431\u043E\u0447\u0438\u0435 \u043F\u0440\u043E\u0441\u0442\u0440\u0430\u043D\u0441\u0442\u0432\u0430; \u0443\u0447\u0451\u0442\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435, \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0445\u043E\u0441\u0442\u0430 \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u0438\u0432\u043D\u044B\u0435 \u043E\u0431\u043B\u0430\u0441\u0442\u0438 \u0437\u0430\u043F\u0440\u0435\u0449\u0435\u043D\u044B"
+  },
+  "\u7528\u6237\u7BA1\u7406": { en: "User management", ru: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438" },
+  "\u7BA1\u7406\u5458\u5728 \u8BBE\u7F6E \u2192 \u7528\u6237\u7BA1\u7406 \u65B0\u5EFA\u3001\u91CD\u7F6E\u5BC6\u7801\u3001\u7981\u7528\u3001\u5220\u9664\uFF0C\u64CD\u4F5C\u7ACB\u5373\u540A\u9500\u8BE5\u7528\u6237\u7684\u4F1A\u8BDD": {
+    en: "Administrators create users, reset passwords, disable and remove accounts in Settings \u2192 User management; changes immediately revoke that user's sessions",
+    ru: "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440 \u0441\u043E\u0437\u0434\u0430\u0451\u0442 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0435\u0439, \u0441\u0431\u0440\u0430\u0441\u044B\u0432\u0430\u0435\u0442 \u043F\u0430\u0440\u043E\u043B\u0438, \u043E\u0442\u043A\u043B\u044E\u0447\u0430\u0435\u0442 \u0438 \u0443\u0434\u0430\u043B\u044F\u0435\u0442 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u2192 \u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438\xBB; \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0435\u043C\u0435\u0434\u043B\u0435\u043D\u043D\u043E \u043E\u0442\u0437\u044B\u0432\u0430\u044E\u0442 \u0438\u0445 \u0441\u0435\u0441\u0441\u0438\u0438"
+  },
+  "\u8FDC\u7A0B\u53CB\u597D": { en: "Remote friendly", ru: "\u0423\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F" },
+  "frp\u3001\u96A7\u9053\u6216\u5C40\u57DF\u7F51\u8BBF\u95EE\uFF0C\u767B\u5F55\u4E00\u6B21\u5373\u81EA\u52A8\u4FE1\u4EFB\u4E3B\u673A\uFF0C\u65E0\u9700\u624B\u52A8\u6539\u914D\u7F6E": {
+    en: "frp, tunnels or LAN access: one successful login automatically trusts the host, with no manual configuration",
+    ru: "\u0414\u043E\u0441\u0442\u0443\u043F \u0447\u0435\u0440\u0435\u0437 frp, \u0442\u0443\u043D\u043D\u0435\u043B\u0438 \u0438\u043B\u0438 \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u0443\u044E \u0441\u0435\u0442\u044C: \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0432\u0445\u043E\u0434\u0430 \u0445\u043E\u0441\u0442 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u044B\u043C, \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0432\u0440\u0443\u0447\u043D\u0443\u044E \u043D\u0435 \u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F"
+  },
+  "\u5BC6\u7801\u4EE5 scrypt \u54C8\u5E0C\u5B58\u50A8\uFF0C\u4F1A\u8BDD Cookie \u4E3A HttpOnly\uFF0C\u91CD\u542F\u540E\u767B\u5F55\u4F9D\u7136\u6709\u6548\u3002": {
+    en: "Passwords are stored as scrypt hashes, session cookies are HttpOnly, and sign-in persists across restarts.",
+    ru: "\u041F\u0430\u0440\u043E\u043B\u0438 \u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F \u0432 \u0432\u0438\u0434\u0435 scrypt-\u0445\u0435\u0448\u0435\u0439, cookie \u0441\u0435\u0441\u0441\u0438\u0439 \u2014 HttpOnly, \u0432\u0445\u043E\u0434 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u043A\u0430."
+  },
+  "dsh-login \u5DF2\u52A0\u8F7D": { en: "dsh-login loaded", ru: "dsh-login \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D" },
+  "DSH \u767B\u5F55": { en: "Sign in to DSH", ru: "\u0412\u043E\u0439\u0442\u0438 \u0432 DSH" },
+  "\u767B\u5F55 DSH": { en: "Sign in to DSH", ru: "\u0412\u043E\u0439\u0442\u0438 \u0432 DSH" },
+  "\u591A\u7528\u6237\u7F51\u5173\uFF1A\u6BCF\u4EBA\u72EC\u7ACB\u4F1A\u8BDD\uFF0C\u6743\u9650\u5404\u5F52\u5176\u4F4D\u3002": {
+    en: "A multi-user gateway: separate sessions and permissions for everyone.",
+    ru: "\u041C\u043D\u043E\u0433\u043E\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u0441\u043A\u0438\u0439 \u0448\u043B\u044E\u0437: \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0435 \u0441\u0435\u0441\u0441\u0438\u0438 \u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F \u0434\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0433\u043E."
+  },
+  "\u7528\u6237\u540D": { en: "Username", ru: "\u0418\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F" },
+  "\u5BC6\u7801": { en: "Password", ru: "\u041F\u0430\u0440\u043E\u043B\u044C" },
+  "\u767B\u5F55": { en: "Sign in", ru: "\u0412\u043E\u0439\u0442\u0438" },
+  "\u9A8C\u8BC1\u4E2D\u2026": { en: "Signing in\u2026", ru: "\u0412\u0445\u043E\u0434\u2026" },
+  "\u7528\u6237\u540D\u6216\u5BC6\u7801\u9519\u8BEF": { en: "Incorrect username or password", ru: "\u041D\u0435\u0432\u0435\u0440\u043D\u043E\u0435 \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u043F\u0430\u0440\u043E\u043B\u044C" },
+  "\u8BF7\u6C42\u65E0\u6548": { en: "Invalid request", ru: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0437\u0430\u043F\u0440\u043E\u0441" },
+  "\u5C1A\u672A\u521B\u5EFA\u4EFB\u4F55\u7528\u6237\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u5B8C\u6210\u521D\u59CB\u5316": {
+    en: "No users have been created yet. Refresh the page to complete setup",
+    ru: "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0435\u0449\u0451 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u043D\u044B. \u041E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443, \u0447\u0442\u043E\u0431\u044B \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u043F\u0435\u0440\u0432\u043E\u043D\u0430\u0447\u0430\u043B\u044C\u043D\u0443\u044E \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0443"
+  },
+  "\u672A\u77E5\u9519\u8BEF": { en: "Unknown error", ru: "\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u0430\u044F \u043E\u0448\u0438\u0431\u043A\u0430" },
+  "\u7F51\u7EDC\u9519\u8BEF\uFF0C\u8BF7\u91CD\u8BD5": { en: "Network error, please try again", ru: "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0435\u0442\u0438, \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437" },
+  "DSH \u521D\u59CB\u5316": { en: "DSH setup", ru: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 DSH" },
+  "\u521D\u59CB\u5316 DSH": { en: "Set up DSH", ru: "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C DSH" },
+  "\u521B\u5EFA\u7B2C\u4E00\u4E2A\u8D26\u6237\uFF0C\u5B83\u5C06\u81EA\u52A8\u6210\u4E3A\u7BA1\u7406\u5458\u3002": {
+    en: "Create the first account; it will automatically become the administrator.",
+    ru: "\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0435\u0440\u0432\u044B\u0439 \u0430\u043A\u043A\u0430\u0443\u043D\u0442 \u2014 \u043E\u043D \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u0441\u0442\u0430\u043D\u0435\u0442 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u043E\u043C."
+  },
+  "\u8BBE\u7F6E\u5BC6\u7801": { en: "Set a password", ru: "\u0417\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u043E\u043B\u044C" },
+  "\u786E\u8BA4\u5BC6\u7801": { en: "Confirm password", ru: "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u043F\u0430\u0440\u043E\u043B\u044C" },
+  "\u521B\u5EFA\u8D26\u6237": { en: "Create account", ru: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0430\u043A\u043A\u0430\u0443\u043D\u0442" },
+  "\u521B\u5EFA\u4E2D\u2026": { en: "Creating\u2026", ru: "\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435\u2026" },
+  "\u7528\u6237\u540D\u4E0D\u80FD\u4E3A\u7A7A": { en: "Username is required", ru: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F" },
+  "\u5BC6\u7801\u4E0D\u80FD\u4E3A\u7A7A": { en: "Password is required", ru: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043F\u0430\u0440\u043E\u043B\u044C" },
+  "\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4": { en: "The passwords do not match", ru: "\u041F\u0430\u0440\u043E\u043B\u0438 \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442" },
+  "\u521D\u59CB\u5316\u5DF2\u5B8C\u6210\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55": { en: "Setup is already complete. Please sign in", ru: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0443\u0436\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u0430. \u0412\u043E\u0439\u0434\u0438\u0442\u0435" },
+  "\u8BF7\u6C42\u65E0\u6548\uFF08\u7528\u6237\u540D\u9650\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u548C\u8FDE\u5B57\u7B26\uFF0C\u6700\u957F 32 \u4F4D\uFF09": {
+    en: "Invalid request (usernames may contain letters, digits, underscores and hyphens, up to 32 characters)",
+    ru: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0437\u0430\u043F\u0440\u043E\u0441 (\u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u043C\u043E\u0436\u0435\u0442 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0431\u0443\u043A\u0432\u044B, \u0446\u0438\u0444\u0440\u044B, \u043F\u043E\u0434\u0447\u0451\u0440\u043A\u0438\u0432\u0430\u043D\u0438\u044F \u0438 \u0434\u0435\u0444\u0438\u0441\u044B, \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C 32 \u0441\u0438\u043C\u0432\u043E\u043B\u0430)"
+  }
+};
+function normalizeLoginLocale(value) {
+  if (!value) return void 0;
+  const base = value.trim().toLowerCase().split(/[-_]/, 1)[0];
+  return LOGIN_LOCALES.find((locale) => locale === base);
+}
+function negotiateLoginLocale(header) {
+  for (const candidate of (header ?? "").split(",")) {
+    const locale = normalizeLoginLocale(candidate.split(";", 1)[0]);
+    if (locale) return locale;
+  }
+  return "zh";
+}
+function localized(source, locale) {
+  const entry = TEXT[source];
+  return locale === "zh" ? source : entry?.[locale] ?? entry?.en ?? source;
+}
+function localizeLoginPage(html, locale) {
+  let out = html;
+  const sources = Object.keys(TEXT).sort((a, b) => b.length - a.length);
+  for (const source of sources) out = out.replaceAll(source, localized(source, locale));
+  return out.replace('<html lang="zh-CN">', `<html lang="${locale === "zh" ? "zh-CN" : locale}" data-locale="${locale}">`);
+}
+var LOGIN_I18N_SCRIPT = `
+(function () {
+  var dictionaries = ${JSON.stringify(TEXT)};
+  var reverse = {};
+  Object.keys(dictionaries).forEach(function (source) {
+    reverse[source] = source;
+    reverse[dictionaries[source].en] = source;
+    reverse[dictionaries[source].ru] = source;
+  });
+  var select = document.getElementById('locale');
+  var lang = document.documentElement.dataset.locale || 'zh';
+  try {
+    var saved = localStorage.getItem('dsh-login.locale');
+    var fromUrl = new URLSearchParams(location.search).get('lang');
+    if (fromUrl === 'zh' || fromUrl === 'en' || fromUrl === 'ru') lang = fromUrl;
+    else if (saved === 'zh' || saved === 'en' || saved === 'ru') lang = saved;
+  } catch (_) {}
+
+  function translate(source) {
+    source = reverse[source] || source;
+    var entry = dictionaries[source];
+    if (!entry) return source;
+    return lang === 'zh' ? source : entry[lang] || entry.en || source;
+  }
+
+  function applyLocale(next, persist) {
+    lang = next;
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+    document.documentElement.dataset.locale = lang;
+    if (select) select.value = lang;
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var tag = node.parentElement && node.parentElement.tagName;
+        return tag === 'SCRIPT' || tag === 'STYLE' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      var source = reverse[node.nodeValue.trim()];
+      if (source) node.nodeValue = translate(source);
+    }
+    document.querySelectorAll('[placeholder]').forEach(function (el) {
+      var source = reverse[el.getAttribute('placeholder')];
+      if (source) el.setAttribute('placeholder', translate(source));
+    });
+    var titleSource = reverse[document.title];
+    if (titleSource) document.title = translate(titleSource);
+    if (persist) {
+      try { localStorage.setItem('dsh-login.locale', lang); } catch (_) {}
+      var url = new URL(location.href);
+      url.searchParams.set('lang', lang);
+      history.replaceState(null, '', url);
+    }
+  }
+
+  window.dshLoginTranslate = translate;
+  if (select) select.addEventListener('change', function () { applyLocale(select.value, true); });
+  applyLocale(lang, false);
+})();
+`;
+var LOGIN_LOCALE_SELECT = `
+        <div class="field">
+          <select id="locale" aria-label="Language" style="width:100%;padding:12px 14px;border:1px solid var(--lt-line);border-radius:10px;background:var(--lt-inset);color:var(--lt-text);font:inherit;margin-bottom:12px">
+            <option value="zh">\u4E2D\u6587</option>
+            <option value="en">English</option>
+            <option value="ru">\u0420\u0443\u0441\u0441\u043A\u0438\u0439</option>
+          </select>
+        </div>`;
+
 // src/http/login-page.ts
 var BOARD_JS = `
     (function () {
@@ -3292,8 +3456,8 @@ var PLUG_SVG = `
         <path d="M7 7h10v4a5 5 0 0 1-5 5 5 5 0 0 1-5-5V7z" />
         <path d="M12 16v5" />
       </svg>`;
-function renderPage(opts) {
-  return `<!DOCTYPE html>
+function renderPage(opts, locale = "zh") {
+  const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -3331,7 +3495,7 @@ function renderPage(opts) {
         <h1>${opts.heading}</h1>
         <div class="subtitle">${opts.subtitle}</div>
         <div class="error" id="error" role="alert"></div>
-        <form id="authForm">${opts.fields}</form>
+        <form id="authForm">${LOGIN_LOCALE_SELECT}${opts.fields}</form>
       </div>
     </section>
   </main>
@@ -3339,8 +3503,11 @@ function renderPage(opts) {
   <script>${BOARD_JS}</script>
 </body>
 </html>`;
+  const localized2 = localizeLoginPage(html, locale);
+  return localized2.replace("</body>", `<script>${LOGIN_I18N_SCRIPT}</script>
+</body>`);
 }
-function renderLoginPage() {
+function renderLoginPage(locale = "zh") {
   return renderPage({
     title: "DSH \u767B\u5F55",
     heading: "\u767B\u5F55 DSH",
@@ -3364,9 +3531,9 @@ function renderLoginPage() {
 
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      error.textContent = '';
+      error.textContent = window.dshLoginTranslate('');
       submit.disabled = true;
-      submit.textContent = '\u9A8C\u8BC1\u4E2D\u2026';
+      submit.textContent = window.dshLoginTranslate('\u9A8C\u8BC1\u4E2D\u2026');
       try {
         var res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -3376,26 +3543,26 @@ function renderLoginPage() {
         if (res.ok) {
           window.location = '/';
         } else if (res.status === 401) {
-          error.textContent = '\u7528\u6237\u540D\u6216\u5BC6\u7801\u9519\u8BEF';
+          error.textContent = window.dshLoginTranslate('\u7528\u6237\u540D\u6216\u5BC6\u7801\u9519\u8BEF');
           password.value = '';
           password.focus();
         } else if (res.status === 400) {
-          error.textContent = '\u8BF7\u6C42\u65E0\u6548';
+          error.textContent = window.dshLoginTranslate('\u8BF7\u6C42\u65E0\u6548');
         } else if (res.status === 500) {
-          error.textContent = '\u5C1A\u672A\u521B\u5EFA\u4EFB\u4F55\u7528\u6237\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u5B8C\u6210\u521D\u59CB\u5316';
+          error.textContent = window.dshLoginTranslate('\u5C1A\u672A\u521B\u5EFA\u4EFB\u4F55\u7528\u6237\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u5B8C\u6210\u521D\u59CB\u5316');
         } else {
-          error.textContent = '\u672A\u77E5\u9519\u8BEF';
+          error.textContent = window.dshLoginTranslate('\u672A\u77E5\u9519\u8BEF');
         }
       } catch (err) {
-        error.textContent = '\u7F51\u7EDC\u9519\u8BEF\uFF0C\u8BF7\u91CD\u8BD5';
+        error.textContent = window.dshLoginTranslate('\u7F51\u7EDC\u9519\u8BEF\uFF0C\u8BF7\u91CD\u8BD5');
       } finally {
         submit.disabled = false;
-        submit.textContent = '\u767B\u5F55';
+        submit.textContent = window.dshLoginTranslate('\u767B\u5F55');
       }
     });`
-  });
+  }, locale);
 }
-function renderSetupPage() {
+function renderSetupPage(locale = "zh") {
   return renderPage({
     title: "DSH \u521D\u59CB\u5316",
     heading: "\u521D\u59CB\u5316 DSH",
@@ -3424,23 +3591,23 @@ function renderSetupPage() {
 
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      error.textContent = '';
+      error.textContent = window.dshLoginTranslate('');
       if (username.value.length < 1) {
-        error.textContent = '\u7528\u6237\u540D\u4E0D\u80FD\u4E3A\u7A7A';
+        error.textContent = window.dshLoginTranslate('\u7528\u6237\u540D\u4E0D\u80FD\u4E3A\u7A7A');
         return;
       }
       if (pw.value.length < 1) {
-        error.textContent = '\u5BC6\u7801\u4E0D\u80FD\u4E3A\u7A7A';
+        error.textContent = window.dshLoginTranslate('\u5BC6\u7801\u4E0D\u80FD\u4E3A\u7A7A');
         return;
       }
       if (pw.value !== cf.value) {
-        error.textContent = '\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4';
+        error.textContent = window.dshLoginTranslate('\u4E24\u6B21\u8F93\u5165\u7684\u5BC6\u7801\u4E0D\u4E00\u81F4');
         cf.value = '';
         cf.focus();
         return;
       }
       submit.disabled = true;
-      submit.textContent = '\u521B\u5EFA\u4E2D\u2026';
+      submit.textContent = window.dshLoginTranslate('\u521B\u5EFA\u4E2D\u2026');
       try {
         var res = await fetch('/api/auth/setup', {
           method: 'POST',
@@ -3450,20 +3617,20 @@ function renderSetupPage() {
         if (res.ok) {
           window.location = '/';
         } else if (res.status === 403) {
-          error.textContent = '\u521D\u59CB\u5316\u5DF2\u5B8C\u6210\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55';
+          error.textContent = window.dshLoginTranslate('\u521D\u59CB\u5316\u5DF2\u5B8C\u6210\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55');
         } else if (res.status === 400) {
-          error.textContent = '\u8BF7\u6C42\u65E0\u6548\uFF08\u7528\u6237\u540D\u9650\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u548C\u8FDE\u5B57\u7B26\uFF0C\u6700\u957F 32 \u4F4D\uFF09';
+          error.textContent = window.dshLoginTranslate('\u8BF7\u6C42\u65E0\u6548\uFF08\u7528\u6237\u540D\u9650\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u548C\u8FDE\u5B57\u7B26\uFF0C\u6700\u957F 32 \u4F4D\uFF09');
         } else {
-          error.textContent = '\u672A\u77E5\u9519\u8BEF';
+          error.textContent = window.dshLoginTranslate('\u672A\u77E5\u9519\u8BEF');
         }
       } catch (err) {
-        error.textContent = '\u7F51\u7EDC\u9519\u8BEF\uFF0C\u8BF7\u91CD\u8BD5';
+        error.textContent = window.dshLoginTranslate('\u7F51\u7EDC\u9519\u8BEF\uFF0C\u8BF7\u91CD\u8BD5');
       } finally {
         submit.disabled = false;
-        submit.textContent = '\u521B\u5EFA\u8D26\u6237';
+        submit.textContent = window.dshLoginTranslate('\u521B\u5EFA\u8D26\u6237');
       }
     });`
-  });
+  }, locale);
 }
 
 // src/seam/web-runtime.ts
@@ -3622,8 +3789,9 @@ function apply(ctx, config) {
     // (otherwise the webserver answers 503 before the cookie check runs).
     // rc.5 lines ignore the field.
     auth: "anonymous",
-    handler: async (_req, res) => {
-      const html = await users.isEmpty() ? renderSetupPage() : renderLoginPage();
+    handler: async (req, res) => {
+      const locale = negotiateLoginLocale(req.headers["accept-language"]);
+      const html = await users.isEmpty() ? renderSetupPage(locale) : renderLoginPage(locale);
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(html);
     }

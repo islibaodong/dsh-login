@@ -300,6 +300,80 @@ function (require) {
     'sidebar.off': 'Hidden',
     'sidebar.toggleFailed': 'Failed to toggle',
   }
+  var ru = {
+    'users.nav': 'Пользователи',
+    'users.title': 'Управление пользователями',
+    'users.intro': 'Управление аккаунтами этого развёртывания: создание пользователей, сброс паролей, отключение и удаление. При отключении все активные сессии пользователя немедленно отзываются.',
+    'account.nav': 'Аккаунт',
+    'account.title': 'Аккаунт',
+    'account.intro': 'Ваша текущая учётная запись. По вопросам пароля или аккаунта обратитесь к администратору.',
+    'account.logout': 'Выйти',
+    'col.username': 'Имя пользователя',
+    'col.lastLogin': 'Последний вход',
+    'col.status': 'Статус',
+    'col.actions': 'Действия',
+    'stats.accounts': 'Всего аккаунтов',
+    'stats.online': 'Онлайн',
+    'stats.disabled': 'Отключено',
+    'table.title': 'Список аккаунтов',
+    'table.count': 'Всего: {n}',
+    'access.title': 'Вход и доступ',
+    'status.never': 'никогда',
+    'role.admin': 'администратор',
+    'role.user': 'пользователь',
+    'status.online': 'онлайн ×{n}',
+    'status.offline': 'офлайн',
+    'status.disabled': 'отключён',
+    'action.resetPassword': 'Сбросить пароль',
+    'action.disable': 'Отключить',
+    'action.enable': 'Включить',
+    'action.remove': 'Удалить',
+    'create.title': 'Создать пользователя',
+    'create.username': 'Имя пользователя',
+    'create.password': 'Пароль',
+    'create.admin': 'Администратор',
+    'create.submit': 'Создать',
+    'dialog.resetTitle': 'Сброс пароля',
+    'dialog.resetDesc': 'Задайте новый пароль для {username}. Все активные сессии будут отозваны, и пользователю потребуется войти снова.',
+    'dialog.newPassword': 'Новый пароль',
+    'dialog.disableTitle': 'Отключить пользователя',
+    'dialog.disableDesc': '{username} не сможет войти, а все активные сессии немедленно завершатся. Аккаунт можно включить снова в любой момент.',
+    'dialog.disableSelf': 'Внимание: вы отключаете собственный аккаунт и сразу выйдете из системы.',
+    'dialog.removeTitle': 'Удалить пользователя',
+    'dialog.removeDesc': 'Удалить {username} и все данные аккаунта. Действие необратимо.',
+    'dialog.removeAck': 'Подтверждаю безвозвратное удаление пользователя',
+    'dialog.confirm': 'Подтвердить',
+    'dialog.cancel': 'Отмена',
+    'error.loadFailed': 'Не удалось загрузить пользователей',
+    'hosts.title': 'Разрешённые хосты / Trusted Hosts',
+    'hosts.intro': 'Хосты, которым разрешён доступ к /api (кроме loopback). Публичные хосты, через которые выполнен вход через frp/туннель, добавляются автоматически. Удаление применяется немедленно.',
+    'hosts.empty': 'Доверенных хостов пока нет',
+    'hosts.placeholder': 'host или host:port',
+    'hosts.add': 'Добавить',
+    'hosts.remove': 'Удалить',
+    'hosts.removed': 'Удалено',
+    'hosts.added': 'Добавлено',
+    'hosts.addFailed': 'Не удалось добавить',
+    'hosts.removeFailed': 'Не удалось удалить',
+    'ws.title': 'Рабочее пространство по умолчанию',
+    'ws.intro': 'Если включено, каждый обычный пользователь при первом доступе автоматически получает личное рабочее пространство со стартовой сессией, без выбора каталога вручную. Отключение не влияет на уже созданные пространства.',
+    'ws.on': 'Включено',
+    'ws.off': 'Отключено',
+    'ws.toggleFailed': 'Не удалось изменить настройку',
+    'rwu.title': 'Совместимость удалённого доступа (remote-web-ui)',
+    'rwu.intro': 'Если включено, подключает маршрутизацию remote-web-ui (enabled:true) без обязательного сопряжения устройств (requirePairingForLan:false) и записывает remoteWebUiPublicBaseUrl при наличии. Настольные клиенты через публичный frp/туннель используют /api канал dsh-login с cookie dsh_session. Не действует, если remote-web-ui не установлен.',
+    'rwu.on': 'Включено',
+    'rwu.off': 'Отключено',
+    'rwu.applied': 'Применено к remote-web-ui',
+    'rwu.unregistered': 'remote-web-ui не обнаружен',
+    'rwu.toggleFailed': 'Не удалось изменить настройку',
+    'sidebar.title': 'Показывать в боковой панели',
+    'sidebar.intro': 'Если включено, в левой боковой панели отображается пункт «Управление пользователями»; если отключено — скрывается.',
+    'sidebar.hidden': '«Управление пользователями» скрыто из боковой панели. Включите настройку, чтобы вернуть его.',
+    'sidebar.on': 'Отображается',
+    'sidebar.off': 'Скрыто',
+    'sidebar.toggleFailed': 'Не удалось изменить настройку',
+  }
 
   // ---- same-origin admin API helpers ----
   async function api(path, method, body) {
@@ -902,8 +976,14 @@ function (require) {
       // Dictionaries + the settings section, registered in a dependency
       // fiber that starts once slots and locale are available.
       ctx.inject(['slots', 'locale'], function (sub) {
+        var hasRussian = sub.locale.getLocale().locales.some(function (locale) { return locale.id === 'ru' })
+        if (!hasRussian) {
+          sub.effect(function () {
+            return sub.locale.addLanguage({ id: 'ru', label: 'Русский', fallback: 'en' })
+          }, 'dsh-login: Russian language')
+        }
         sub.effect(function () {
-          return sub.locale.register(NS, { zh: zh, en: en })
+          return sub.locale.register(NS, { zh: zh, en: en, ru: ru })
         }, 'dsh-login: settings-panel dictionaries')
         var t = sub.locale.bind(NS)
 
