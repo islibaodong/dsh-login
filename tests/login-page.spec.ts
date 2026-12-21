@@ -55,3 +55,46 @@ describe('renderSetupPage', () => {
     expect(html).toContain('id="confirm"')
   })
 })
+
+import { negotiateLoginLocale } from '../src/http/login-i18n.ts'
+
+describe('login page localization', () => {
+  it('renders the English page and selector', () => {
+    const html = renderLoginPage('en')
+    expect(html).toContain('lang="en"')
+    expect(html).toContain('Sign in to DSH')
+    expect(html).toContain('Username')
+    expect(html).toContain('Password')
+    expect(html).toContain('value="zh"')
+    expect(html).toContain('value="en"')
+    expect(html).toContain('value="ru"')
+    expect(html).toContain('localStorage.setItem')
+  })
+
+  it('renders the Russian page and selector', () => {
+    const html = renderLoginPage('ru')
+    expect(html).toContain('lang="ru"')
+    expect(html).toContain('Войти в DSH')
+    expect(html).toContain('Имя пользователя')
+    expect(html).toContain('Пароль')
+    expect(html).toContain('Русский')
+  })
+
+  it('resolves translated strings back to the source for live locale switches', () => {
+    const html = renderLoginPage('en')
+    expect(html).toContain('source = reverse[source] || source;')
+    expect(html).toContain('window.dshLoginTranslate')
+  })
+
+  it('localizes the setup page', () => {
+    const html = renderSetupPage('ru')
+    expect(html).toContain('Настройка DSH')
+    expect(html).toContain('Создать аккаунт')
+  })
+
+  it('honours the browser language', () => {
+    expect(negotiateLoginLocale('ru-RU,ru;q=0.9,en;q=0.8')).toBe('ru')
+    expect(negotiateLoginLocale('en-US,en;q=0.9')).toBe('en')
+    expect(negotiateLoginLocale('fr-FR,fr;q=0.9')).toBe('zh')
+  })
+})

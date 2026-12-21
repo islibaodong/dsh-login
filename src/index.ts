@@ -26,6 +26,7 @@ import { probeOwnedSessionIds } from './policy/bridge-list-filter.ts'
 import { createLoginHandler, createLogoutHandler, createLogoutRedirectHandler, createSetupHandler } from './http/login-api.ts'
 import { createAdminRoutes } from './http/admin-api.ts'
 import { renderLoginPage, renderSetupPage } from './http/login-page.ts'
+import { negotiateLoginLocale } from './http/login-i18n.ts'
 import { provideWebRuntime, resolveDistIndex } from './seam/web-runtime.ts'
 import { resolveDshHome } from './lib/http-json.ts'
 import { deriveCapabilities } from './policy/capabilities.ts'
@@ -192,9 +193,10 @@ export function apply(ctx: Context, config: Config): void {
     // (otherwise the webserver answers 503 before the cookie check runs).
     // rc.5 lines ignore the field.
     auth: 'anonymous',
-    handler: async (_req, res) => {
+    handler: async (req, res) => {
       // No users yet → first-time setup form; otherwise the login form.
-      const html = (await users.isEmpty()) ? renderSetupPage() : renderLoginPage()
+      const locale = negotiateLoginLocale(req.headers['accept-language'] as string | undefined)
+      const html = (await users.isEmpty()) ? renderSetupPage(locale) : renderLoginPage(locale)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       res.end(html)
     },

@@ -62,7 +62,9 @@ function makeCtx() {
       return dispose
     },
     locale: {
-      register: () => () => {},
+      getLocale: () => ({ active: 'en', locales: [], revision: 0 }),
+      addLanguage: vi.fn(() => () => {}),
+      register: vi.fn(() => () => {}),
       bind: () => (key: string) => key,
     },
     slots: {
@@ -388,5 +390,31 @@ describe('main-panel layout (主界面展示)', () => {
     expect(source).toContain("'access.title'")
     // The 720px cap stays on the settings section only.
     expect(source).toContain('.dshlu-section { display: flex; flex-direction: column; gap: 12px; max-width: 720px;')
+  })
+})
+
+describe('Russian localization', () => {
+  it('registers Russian with English fallback and a complete dictionary', async () => {
+    const { ctx } = makeCtx()
+    vi.stubGlobal('fetch', fetchMock)
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ username: 'root', isAdmin: true }) })
+    factory(makeRequire()).apply(ctx)
+    await flush()
+    expect(ctx.locale.addLanguage).toHaveBeenCalledWith({ id: 'ru', label: 'Русский', fallback: 'en' })
+    expect(ctx.locale.register).toHaveBeenCalledWith('dsh-login', expect.objectContaining({ ru: expect.any(Object) }))
+    expect(source).toContain("'users.nav': 'Пользователи'")
+    expect(source).toContain("'account.logout': 'Выйти'")
+  })
+
+  it('does not register Russian twice when it already exists', async () => {
+    const { ctx, sections } = makeCtx()
+    ctx.locale.getLocale = () => ({ active: 'ru', locales: [{ id: 'ru', label: 'Русский' }], revision: 0 })
+    vi.stubGlobal('fetch', fetchMock)
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ username: 'root', isAdmin: true }) })
+    factory(makeRequire()).apply(ctx)
+    await flush()
+    expect(ctx.locale.addLanguage).not.toHaveBeenCalled()
+    expect(ctx.locale.register).toHaveBeenCalledWith('dsh-login', expect.objectContaining({ ru: expect.any(Object) }))
+    expect(sections).toHaveLength(1)
   })
 })
