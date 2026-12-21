@@ -1,3 +1,46 @@
+## 2026-12-21 (scheduled watch) — no new DSH release after 0.3.0-rc.4; PR #15 i18n merged; suite 26/338; docs refreshed; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-21T04:00:00.013Z` / `12:00 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-18 rc.4 release):
+  - npm: `@deepseek-ai/dsh` `latest` = `next` = **0.3.0-rc.4** (published
+    `2026-12-17T12:17:16.542Z`); `alpha` = 0.3.0-alpha.1; no newer version.
+    `@islibaodong/dsh-login` `latest` = **0.3.30**.
+  - Git/GitHub: newest remote tag stays **`dsh-v0.3.0-rc.4`** →
+    `22a53e17f6b4c38096bfa655da76c46f2f9887b3`; `origin/master` = **`9e7a095561`**, unchanged.
+    GitHub releases' newest entry is **`dsh-v0.3.0-rc.4`** (`2026-12-17T11:51:53Z`). The local
+    checkout is still detached at alpha.1 (`741a7ae1a5`); its pre-existing `M CLAUDE.md` /
+    `?? bz.md` untouched. The wire dump read the rc.4 build artifacts in worktree
+    `E:\code\deepseek-harness-wt-03rc4` (clean at rc.4).
+  - dsh-login: local `master` == `origin/master` == **`e150dec1d3`** (merge of PR #15
+    `feat/i18n-en-ru`); tag **`v0.3.30`** → `266a3f5`. The i18n work is on `master` only —
+    package version still 0.3.30, not published.
+- **Local runtime**: the GUI at **127.0.0.1:3080** still serves **core auth, not this plugin**:
+  `/` → **401**, `/login` → **404**, `/api/auth/me` → **401**; compatibility evidence remains the
+  suite, the dump and the fixture.
+- Drift radar: `node scripts/dump-wire-surface.mjs --checkout E:\code\deepseek-harness-wt-03rc4
+  --version 0.3.0-rc.4` → **339 methods**, fixture **byte-identical** (SHA-256
+  `5E0E0B7464AF82619B546780A3B6441ED089C16CDDDBD0FBE33752970DBC7E3F`). Buckets stay **158 user /
+  180 admin / 1 host-internal**, pinned at `tests/wire-surface.spec.ts`; `WIRE_SURFACE_DSH_VERSION`
+  is still `0.3.0-rc.4`.
+- Verification (Node **24.22.3** via `D:\NVM\nvm\v24.22.3`): `vitest run` **26 files / 338 tests
+  green**; legacy `tests/runner.mjs` **40 passed**; `verify:imports` **31 ok / 0 fail** (up from 30
+  — `login-i18n.ts`); `npm run build` green and **`dist/` byte-clean** (`dist/client.js` 55,024
+  chars after PR #15).
+- Multi-user / RBAC at rc.4: unchanged — `PrincipalMap` still declares **owner only**
+  (`packages/typert/protocol/src/types.ts:455-461`); case-insensitive grep
+  `multi.?user|multiuser|role.?based|\brbac\b` over `packages apps` = **2 informational hits**
+  (`packages/api/remote-access/README.md:2` and NSIS `initMultiUser` at
+  `apps/desktop/scripts/windows-directory-installer.mjs:109`); no native account store, login UI or
+  role model. Whole-UI role gating stays **feasible in-plugin and already shipped** as the binary
+  admin/ordinary `uiRoleGate`; arbitrary named roles remain the `docs/role-based-ui-gating.md` §2
+  work (≈1–2 days; presentation-only, the `/api` allow-list is the real boundary).
+- README / README.zh.md were stale since PR #15 (**25 files / 326 tests**, no localization bullet):
+  refreshed to **26 files / 338 tests**, added the localization + email-username bullet and
+  `login-i18n.ts` to the structure; `CLAUDE.md` test count and wire buckets corrected. The
+  `docs/role-based-ui-gating.md` log gets the 2026-12-21 entry and a refreshed header date.
+- **Conclusion: no new DSH version after 0.3.0-rc.4 → no adaptation, no version bump, no npm
+  publish (`.env` token untouched). Docs-only commit.**
+
 ## 2026-12-20 (scheduled watch) — no new DSH release after 0.3.0-rc.4; 0.3.30 stays current; wire 339 and 25/326 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-20T04:00:01.688Z` / `12:00:01 +0800`).

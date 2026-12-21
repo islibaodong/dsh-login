@@ -22,11 +22,14 @@ The DSH Web GUI ships with **no login** — it assumes a single user on localhos
 - 👑 **Admin exception** — the admin is not isolated: all sessions visible, full configuration access
 - 🚪 **Logout** — every user gets a logout entry in their settings panel
 - 🌐 **Remote access friendly** — reach the GUI through frp/隧道/tunnels or a LAN IP without hand-editing `trustedHosts`: the `/api` host-trust fence uses a live set (LAN literals + `trustedHosts` + auto-learned hosts), and any successful login learns its Host into a persisted whitelist you can manage in 设置 → 用户管理
+- 🌍 **Localized login and panel** — the login/setup page negotiates 简体中文 / English / Русский from `Accept-Language` and offers an in-page selector remembered in `localStorage`; the 用户管理 panel follows the DSH locale (registering a Russian language when the host does not provide one). Usernames accept letters, digits, `_`, `-` (up to 32) or a valid email address
 
 ---
 ## Current status
 
-**Current release: `@islibaodong/dsh-login@0.3.30`** — tracks DSH **0.3.0-rc.4**; full suite **25 files / 326 tests** green, CI green. Per-version release notes: [GitHub Releases](https://github.com/islibaodong/dsh-login/releases).
+**Current release: `@islibaodong/dsh-login@0.3.30`** — tracks DSH **0.3.0-rc.4**; full suite **26 files / 338 tests** green, CI green. Per-version release notes: [GitHub Releases](https://github.com/islibaodong/dsh-login/releases).
+
+**Post-0.3.30 on `master` (unreleased):** PR #15 adds English/Russian localization to the login/setup page and the 用户管理 panel, and accepts email-address usernames; npm `latest` is still 0.3.30.
 
 0.3.30 adapts to **0.3.0-rc.4**, a small stabilization cut on the 0.3.0 line (4 commits / 2 non-merge / 462 files / +526 −488 since rc.3; packages+apps 460 files / +523 −485) consisting of the release version bump and a backported bash runtime-description fix in `tool-bash` / `ui-tool` (`#10729`), neither remote-decorated. The wire surface is **unchanged at 339** and stays **158 user / 180 admin / 1 host-internal**; across the eleven admission seam packages (17 files, +17 / −17) only `package.json` version fields moved, and the vendor stack is unchanged. Verified live from a packed tarball on a real `dsh web` 0.3.0-rc.4 / Node 24.22.3: anonymous `/` → `302 /login`, `/login` `200`, anonymous `/api/auth/me` `401`, `/?token=bogus` `401`; setup + login `200`, admin capabilities **338** methods (339 minus the one host-internal), an ordinary user **158** (a strict subset), the ordinary user `403` on `pluginManager.listPlugins` and on `/api/auth/admin/users`, and `dist/client.js` stays byte-identical (50,396 B). DSH published rc.4 as npm `next` (and a GitHub prerelease) while `latest` remains rc.3. Upstream still ships no account model (see § Upstream multi-user watch). Detail: [`docs/adapt-dsh-0.3.0-rc.4.md`](docs/adapt-dsh-0.3.0-rc.4.md).
 
@@ -257,10 +260,11 @@ src/
 ├── http/             # layer 4 — the plugin's own HTTP routes
 │   ├── login-api.ts  # POST /api/auth/login + logout + setup
 │   ├── admin-api.ts  # /api/auth/me + /api/auth/capabilities + /api/auth/admin/*
+│   ├── login-i18n.ts # login/setup page zh/en/ru texts, Accept-Language negotiation, in-page selector
 │   └── login-page.ts # login and setup page HTML
 └── client/
     └── settings-panel.client.js  # browser half (plain JS): 用户管理/账户 section, theme-token styled
-tests/ (25 files / 326 tests green)
+tests/ (26 files / 338 tests green)
 └── *.spec.ts         # vitest test definitions
 ```
 

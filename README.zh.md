@@ -22,11 +22,14 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 - 👑 **管理员例外** —— 管理员不受隔离限制，可见全部会话，可配置宿主
 - 🚪 **登出** —— 每个用户的设置面板里都有登出入口
 - 🌐 **远程访问友好** —— 通过 frp/隧道或局域网 IP 访问 GUI 无需手改 `trustedHosts`：`/api` 主机信任围栏使用「实时有效集」（LAN 字面量 + `trustedHosts` + 已学习主机），且任何成功登录都会把请求 Host 学进持久化白名单，可在「设置 → 用户管理」里增删管理
+- 🌍 **登录页与面板多语言** —— 登录/初始化页面按 `Accept-Language` 协商简体中文 / English / Русский，页内切换器记住选择（`localStorage`）；用户管理面板跟随 DSH 语言（宿主未提供俄语时自动注册）。用户名支持字母、数字、`_`、`-`（最长 32 位）或有效邮箱地址
 
 ---
 ## 当前状态
 
-**当前版本：`@islibaodong/dsh-login@0.3.30`** —— 跟随 DSH **0.3.0-rc.4**；全量测试 **25 文件 / 326 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
+**当前版本：`@islibaodong/dsh-login@0.3.30`** —— 跟随 DSH **0.3.0-rc.4**；全量测试 **26 文件 / 338 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
+
+**`master` 上的 0.3.30 之后改动（尚未发布）：** PR #15 为登录/初始化页面和用户管理面板加入英/俄多语言，并支持邮箱地址用户名；npm `latest` 仍是 0.3.30。
 
 0.3.30 适配 **0.3.0-rc.4**——0.3.0 线上的小型稳定化版本（自 rc.3 起 4 个 commit / 2 个非 merge / 462 文件 / +526 −488；仅 packages+apps 460 文件 / +523 −485），仅包含版本号发布提交和回移植的 bash 运行时描述修复（`tool-bash` / `ui-tool`，`#10729`），两者均不涉及 `@Remote`。线面**保持 339 不变**，仍为 **158 user / 180 admin / 1 host-internal**；十一条准入 seam 包（17 文件，+17 / −17）只动 `package.json` 版本字段，vendor 栈未变。已在真实 `dsh web` 0.3.0-rc.4 / Node 24.22.3 上用打包 tarball 实测：匿名 `/` → **302 `/login`**、`/login` **200**、匿名 `/api/auth/me` **401**、`/?token=bogus` **401**；首访建号+登录 **200**，管理员能力面 **338** 个方法（339 减一个 host-internal），普通用户 **158** 个（管理员集合的真子集），普通用户调 `pluginManager.listPlugins` 和 `/api/auth/admin/users` 均得 **403**，`dist/client.js` 仍逐字节不变（50,396 B）。DSH 把 rc.4 发在 npm `next`（以及 GitHub prerelease），`latest` 仍是 rc.3。上游仍没有账号模型（见「上游多用户观察」）。细节见 [`docs/adapt-dsh-0.3.0-rc.4.md`](docs/adapt-dsh-0.3.0-rc.4.md)。
 
@@ -230,10 +233,11 @@ src/
 ├── http/             # 第 4 层——插件自有的 HTTP 路由
 │   ├── login-api.ts  # POST /api/auth/login + logout + setup
 │   ├── admin-api.ts  # /api/auth/me + /api/auth/capabilities + /api/auth/admin/*
+│   ├── login-i18n.ts # 登录/初始化页 zh/en/ru 文案、Accept-Language 协商、页内切换器
 │   └── login-page.ts # 登录页与设置页 HTML
 └── client/
     └── settings-panel.client.js  # 浏览器半边（纯 JS）：用户管理/账户分区，主题令牌样式
-tests/（25 文件 / 326 用例全绿）
+tests/（26 文件 / 338 用例全绿）
 └── *.spec.ts         # vitest 测试定义
 ```
 
