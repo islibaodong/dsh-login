@@ -36,7 +36,7 @@ const TEXT = {
     ru: 'Пароли хранятся в виде scrypt-хешей, cookie сессий — HttpOnly, вход сохраняется после перезапуска.',
   },
   'dsh-login 已加载': { en: 'dsh-login loaded', ru: 'dsh-login загружен' },
-  'DSH 登录': { en: 'Sign in to DSH', ru: 'Войти в DSH' },
+  'DSH 登录': { en: 'DSH sign-in', ru: 'Вход в DSH' },
   '登录 DSH': { en: 'Sign in to DSH', ru: 'Войти в DSH' },
   '多用户网关：每人独立会话，权限各归其位。': {
     en: 'A multi-user gateway: separate sessions and permissions for everyone.',
@@ -68,9 +68,9 @@ const TEXT = {
   '密码不能为空': { en: 'Password is required', ru: 'Введите пароль' },
   '两次输入的密码不一致': { en: 'The passwords do not match', ru: 'Пароли не совпадают' },
   '初始化已完成，请直接登录': { en: 'Setup is already complete. Please sign in', ru: 'Настройка уже завершена. Войдите' },
-  '请求无效（用户名限字母、数字、下划线和连字符，最长 32 位）': {
-    en: 'Invalid request (usernames may contain letters, digits, underscores and hyphens, up to 32 characters)',
-    ru: 'Некорректный запрос (имя пользователя может содержать буквы, цифры, подчёркивания и дефисы, максимум 32 символа)',
+  '请求无效（用户名限字母、数字、下划线和连字符，最长 32 位，或有效邮箱地址）': {
+    en: 'Invalid request (usernames may contain letters, digits, underscores and hyphens, up to 32 characters, or be a valid email address)',
+    ru: 'Некорректный запрос (имя пользователя может содержать буквы, цифры, подчёркивания и дефисы, максимум 32 символа, или быть корректным адресом электронной почты)',
   },
 } as const satisfies Record<string, { en: string; ru: string }>
 

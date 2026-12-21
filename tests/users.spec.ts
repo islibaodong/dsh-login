@@ -73,6 +73,12 @@ describe('UserStore', () => {
     expect((await store.verify('ivanov.ii@nsd.ru', 'secret'))?.username).toBe('ivanov.ii@nsd.ru')
   })
 
+  it('caps the email local part length', async () => {
+    const { store } = makeStore()
+    await expect(store.create(`${'a'.repeat(65)}@example.com`, 'pw', false)).rejects.toThrow(/username/i)
+    await store.create(`${'a'.repeat(64)}@example.com`, 'pw', false)
+  })
+
   it('remove deletes the user', async () => {
     const { store } = makeStore()
     await store.create('alice', 'pw', true)

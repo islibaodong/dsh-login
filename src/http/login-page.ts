@@ -625,7 +625,7 @@ export function renderSetupPage(locale: LoginLocale = 'zh'): string {
         } else if (res.status === 403) {
           error.textContent = window.dshLoginTranslate('初始化已完成，请直接登录');
         } else if (res.status === 400) {
-          error.textContent = window.dshLoginTranslate('请求无效（用户名限字母、数字、下划线和连字符，最长 32 位）');
+          error.textContent = window.dshLoginTranslate('请求无效（用户名限字母、数字、下划线和连字符，最长 32 位，或有效邮箱地址）');
         } else {
           error.textContent = window.dshLoginTranslate('未知错误');
         }
