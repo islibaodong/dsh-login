@@ -96,5 +96,8 @@ describe('login page localization', () => {
     expect(negotiateLoginLocale('ru-RU,ru;q=0.9,en;q=0.8')).toBe('ru')
     expect(negotiateLoginLocale('en-US,en;q=0.9')).toBe('en')
     expect(negotiateLoginLocale('fr-FR,fr;q=0.9')).toBe('zh')
+    expect(negotiateLoginLocale('en;q=0.5, zh-CN;q=0.9')).toBe('zh')
+    expect(negotiateLoginLocale('fr;q=0.9, en;q=0.1, ru;q=0.5')).toBe('ru')
+    expect(negotiateLoginLocale('en;q=0, ru;q=0.8')).toBe('ru')
   })
 })

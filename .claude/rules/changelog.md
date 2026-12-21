@@ -1,3 +1,10 @@
+## 2026-12-21 — release 0.3.31: PR #15 i18n (zh/en/ru) + email usernames; q-weighted Accept-Language fix
+
+- Reviewed the new merge (PR #15, `feat/i18n-en-ru`, merge `e150dec`) at the user's request ("有新的合并，审查无误便发布新版本"): login/setup page localization (`src/http/login-i18n.ts`), settings-panel zh/en/ru dictionaries (72 keys each, parity), email username pattern (`src/state/users.ts`), and DSH locale API usage (`getLocale().locales`, `addLanguage`, `register`) — all sound; no security regression in the auth seams.
+- Review fix: `negotiateLoginLocale` in `src/http/login-i18n.ts` ignored `Accept-Language` q-weights; now parses `q`, drops `q <= 0`, sorts by quality then header order, and the login-page spec covers weighted and zero-quality headers.
+- Release: `package.json` / `package-lock.json` **0.3.30 → 0.3.31** (no DSH dependency change), README / README.zh.md current-release + compat row, `dist/` rebuilt (`dist/client.js` 55,024 chars), suite **26 files / 338 tests**, verify:imports 31/31, legacy runner 40.
+- Publish: `@islibaodong/dsh-login@0.3.31` (`latest`), tag `v0.3.31`, GitHub Release, pushed to `origin/master`.
+
 ## 2026-12-21 (scheduled watch) — no new DSH release after 0.3.0-rc.4; PR #15 i18n merged; suite 26/338; docs refreshed; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-21T04:00:00.013Z` / `12:00 +0800`).

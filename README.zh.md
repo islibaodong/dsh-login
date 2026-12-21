@@ -27,9 +27,9 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 ---
 ## 当前状态
 
-**当前版本：`@islibaodong/dsh-login@0.3.30`** —— 跟随 DSH **0.3.0-rc.4**；全量测试 **26 文件 / 338 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
+**当前版本：`@islibaodong/dsh-login@0.3.31`** —— 跟随 DSH **0.3.0-rc.4**；全量测试 **26 文件 / 338 用例**全绿，CI 绿。各版本详细说明见 [GitHub Releases](https://github.com/islibaodong/dsh-login/releases)。
 
-**`master` 上的 0.3.30 之后改动（尚未发布）：** PR #15 为登录/初始化页面和用户管理面板加入英/俄多语言，并支持邮箱地址用户名；npm `latest` 仍是 0.3.30。
+0.3.31 是 PR #15 合并后的首个版本：登录/初始化页面与用户管理面板加入简体中文、English、Русский 三语——服务端按 `Accept-Language` 的权重协商，页面内切换器记住选择（`localStorage`），用户管理面板跟随 DSH 语言（宿主未提供俄语时自动注册）；用户名除字母、数字、`_`、`-`（最长 32 位）外也接受有效邮箱地址。DSH 版本未变：线面仍为 **339** 个方法（**158 user / 180 admin / 1 host-internal**），所有准入 seam 未改，`dist/client.js` 承载面板多语言（55,024 字符）。审查中还修复了 `negotiateLoginLocale`，使其尊重 `Accept-Language` 的 q 权重并排除 `q=0` 条目。
 
 0.3.30 适配 **0.3.0-rc.4**——0.3.0 线上的小型稳定化版本（自 rc.3 起 4 个 commit / 2 个非 merge / 462 文件 / +526 −488；仅 packages+apps 460 文件 / +523 −485），仅包含版本号发布提交和回移植的 bash 运行时描述修复（`tool-bash` / `ui-tool`，`#10729`），两者均不涉及 `@Remote`。线面**保持 339 不变**，仍为 **158 user / 180 admin / 1 host-internal**；十一条准入 seam 包（17 文件，+17 / −17）只动 `package.json` 版本字段，vendor 栈未变。已在真实 `dsh web` 0.3.0-rc.4 / Node 24.22.3 上用打包 tarball 实测：匿名 `/` → **302 `/login`**、`/login` **200**、匿名 `/api/auth/me` **401**、`/?token=bogus` **401**；首访建号+登录 **200**，管理员能力面 **338** 个方法（339 减一个 host-internal），普通用户 **158** 个（管理员集合的真子集），普通用户调 `pluginManager.listPlugins` 和 `/api/auth/admin/users` 均得 **403**，`dist/client.js` 仍逐字节不变（50,396 B）。DSH 把 rc.4 发在 npm `next`（以及 GitHub prerelease），`latest` 仍是 rc.3。上游仍没有账号模型（见「上游多用户观察」）。细节见 [`docs/adapt-dsh-0.3.0-rc.4.md`](docs/adapt-dsh-0.3.0-rc.4.md)。
 
@@ -69,6 +69,7 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 
 | dsh-login | DSH | 说明 |
 |-----------|-----|------|
+| 0.3.31 | 0.3.0-rc.4 | **多语言 + 邮箱用户名**（PR #15）：登录/初始化页面支持中英俄三语（按权重协商 `Accept-Language`、页内切换器存入 `localStorage`），用户管理面板跟随 DSH 语言并在宿主无俄语时自动注册；用户名支持有效邮箱地址；DSH 版本未变，线面保持 **339**（158 / 180 / 1），准入 seam 未改；`dist/client.js` 55,024 字符；测试 **26 文件 / 338 用例** |
 | 0.3.30 | 0.3.0-rc.4 | **稳定化版本**：版本号发布 + bash 运行时描述回移植（`tool-bash` / `ui-tool`），无 `@Remote` 变化；线面保持 **339**（158 / 180 / 1），vendor 未变，十一条准入 seam 只动版本（17 文件，+17/−17）；真实 npm rc.4 打包启动验证（管理员 338 vs alice 158，alice 403）；rc.4 是 npm `next` 而 `latest` 仍是 rc.3；上游仍无原生多用户；`dist/client.js` 未变；测试 326 |
 | 0.3.29 | 0.3.0-rc.3 | **稳定化 RC**：线面 **337 → 339**（+2 / −0；+`userQuestions.holdTimeout`、`userQuestions.watchTimeout` user），桶 **158 / 180 / 1**；十一条准入 seam 只动版本（17 文件，+17/−17）；真实 npm rc.3 打包启动验证（管理员 338 vs alice 158，alice 403）；上游仍无原生多用户；`dist/client.js` 未变；测试 326 |
 | 0.3.28 | 0.3.0-rc.2 | **稳定化 RC**：`cua-*` / `app-cast` 从 `experimental/` 移到 `computer-use/`（移除 `cua-bundle`）；线面 **340 → 337**（+1 / −4；+`cuaAccess.animationsAvailable` admin，−`environmentOption.*` 旧别名 user），桶 **156 / 180 / 1**；十一条准入 seam 只动版本/文档/注释加 typert 生成器文档链接渲染；真实 npm rc.2 打包启动验证（管理员 336 vs alice 156，alice 403）；上游仍无原生多用户；`dist/client.js` 未变；测试 326 |

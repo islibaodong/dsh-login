@@ -2937,8 +2937,19 @@ function normalizeLoginLocale(value) {
   return LOGIN_LOCALES.find((locale) => locale === base);
 }
 function negotiateLoginLocale(header) {
-  for (const candidate of (header ?? "").split(",")) {
-    const locale = normalizeLoginLocale(candidate.split(";", 1)[0]);
+  const ranked = (header ?? "").split(",").map((candidate, index) => {
+    const [tag, ...params] = candidate.split(";");
+    let quality = 1;
+    for (const param of params) {
+      const [name2, value] = param.split("=");
+      if (name2?.trim().toLowerCase() !== "q") continue;
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) quality = parsed;
+    }
+    return { tag: tag ?? "", quality, index };
+  }).filter((candidate) => candidate.quality > 0).sort((a, b) => b.quality - a.quality || a.index - b.index);
+  for (const candidate of ranked) {
+    const locale = normalizeLoginLocale(candidate.tag);
     if (locale) return locale;
   }
   return "zh";
