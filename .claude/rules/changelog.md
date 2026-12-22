@@ -1,3 +1,48 @@
+## 2026-12-22 (scheduled watch) — no new DSH release after 0.3.0-rc.4; 0.3.31 current; live GUI now serves dsh-login; wire 339 and 26/338 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-22T04:00:00Z` / `12:00 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-17 rc.4 release):
+  - npm: `@deepseek-ai/dsh` `latest` = `next` = **0.3.0-rc.4** (published
+    `2026-12-17T12:17:16.542Z`); `alpha` = 0.3.0-alpha.1; the published version list still ends at
+    rc.4. `@islibaodong/dsh-login` `latest` = **0.3.31**.
+  - Git/GitHub: newest remote tag stays **`dsh-v0.3.0-rc.4`** →
+    `22a53e17f6b4c38096bfa655da76c46f2f9887b3`; `origin/master` = **`9e7a095561`**, unchanged since
+    12-18. GitHub releases' newest entry is **`dsh-v0.3.0-rc.4`** (`2026-12-17T11:51:53Z`). The
+    local checkout is now detached at **rc.4** (`22a53e17f6`, previously alpha.1);
+    `E:\code\deepseek-harness-wt-03rc4` is clean. The pre-existing `M CLAUDE.md` / `?? bz.md` /
+    `?? start-dsh-lan.*` in the main checkout were left untouched.
+  - dsh-login: local `master` was **ahead 1** of `origin/master` (`33a50a16`): the unpushed
+    `49ae92a docs: trim README release history to latest three versions`; tag `v0.3.31` → `33a50a1`.
+    Both pushed with this watch commit.
+- **Local runtime (changed):** the GUI at **127.0.0.1:3080** now serves **dsh-login**, not core
+  auth: `/` → **302 `/login`**; `/login` → **200** (25,902-byte zh page, title `DSH 登录`, includes
+  the `dsh-login 已加载` marker); anonymous `/api/auth/me` and `/api/auth/capabilities` → **401**.
+  The profile resolves `@islibaodong/dsh-login@0.3.31`; the `node apps/cli/src/bin.ts web` process
+  (PID 26160, started 09:56 +0800 today) gave a fresh live smoke of the login wall. Previous watches
+  saw core auth only (`/` 401, `/login` 404).
+- Drift radar: `node scripts/dump-wire-surface.mjs --checkout E:\code\deepseek-harness-wt-03rc4
+  --version 0.3.0-rc.4` → **339 methods**, fixture **byte-identical** (SHA-256
+  `5E0E0B7464AF82619B546780A3B6441ED089C16CDDDBD0FBE33752970DBC7E3F`). Buckets stay **158 user /
+  180 admin / 1 host-internal**, pinned at `tests/wire-surface.spec.ts`; `WIRE_SURFACE_DSH_VERSION`
+  is still `0.3.0-rc.4`.
+- Verification (Node **24.22.3** via `D:\NVM\nvm\v24.22.3`): `vitest run` **26 files / 338 tests
+  green**; legacy `tests/runner.mjs` **40 passed**; `verify:imports` **31 ok / 0 fail**; `npm run
+  build` green and **`dist/` byte-clean** (`dist/client.js` 55,024 chars).
+- Multi-user / RBAC at rc.4: unchanged — `PrincipalMap` still declares **owner only**
+  (`packages/typert/protocol/src/types.ts:455-461`); case-insensitive grep over `packages apps` = **2
+  informational hits** (`multi.?user` → NSIS `initMultiUser` at
+  `apps/desktop/scripts/windows-directory-installer.mjs:109`; `role.?based|\brbac\b` →
+  `packages/api/remote-access/README.md:2`); no native account store, login UI or role model.
+  Whole-UI role gating stays **feasible in-plugin and already shipped** as the binary
+  admin/ordinary `uiRoleGate`; arbitrary named roles remain the `docs/role-based-ui-gating.md` §2
+  work (≈1–2 days; presentation-only, the `/api` allow-list is the real boundary).
+- README / README.zh.md verified current (**0.3.31 / rc.4 / 26 files 338 tests / wire 339 /
+  158-180-1**) — no further edit; the pending README history trim (`49ae92a`) is pushed.
+  `docs/role-based-ui-gating.md` gets the 2026-12-22 log entry and a refreshed header date;
+  `CLAUDE.md` unchanged.
+- **Conclusion: no new DSH version after 0.3.0-rc.4 → no adaptation, no version bump, no npm
+  publish (`.env` token untouched). Docs-only commit.**
+
 ## 2026-12-21 — release 0.3.31: PR #15 i18n (zh/en/ru) + email usernames; q-weighted Accept-Language fix
 
 - Reviewed the new merge (PR #15, `feat/i18n-en-ru`, merge `e150dec`) at the user's request ("有新的合并，审查无误便发布新版本"): login/setup page localization (`src/http/login-i18n.ts`), settings-panel zh/en/ru dictionaries (72 keys each, parity), email username pattern (`src/state/users.ts`), and DSH locale API usage (`getLocale().locales`, `addLanguage`, `register`) — all sound; no security regression in the auth seams.
