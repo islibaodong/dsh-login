@@ -1,3 +1,12 @@
+## 2026-12-24 — rename GitHub Release v0.3.31 title
+
+- User flagged the GitHub Releases title `多语言登录页与邮箱用户名 · 0.3.31` as badly named.
+  Renamed the release to **`v0.3.31 — 多语言 + 邮箱用户名（PR #15）`** — the 0.3.31 wording from
+  `README.zh.md` in the version-first title style used by `v0.3.25` / `v0.3.26`.
+- Only the release title changed (`gh release edit v0.3.31 --title …`); tag, target commit,
+  release body, npm package, `dist/` and `src/` are untouched. Verified via the GitHub API:
+  name = new title, draft = false, prerelease = false, still Latest.
+
 ## 2026-12-23 (scheduled watch) — no new DSH release after 0.3.0-rc.4; 0.3.31 current; wire 339 and 26/338 re-verified; no adaptation, no publish
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-23T04:00:01.146Z` / `12:00 +0800`).
