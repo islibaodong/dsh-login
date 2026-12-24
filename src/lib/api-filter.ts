@@ -116,6 +116,30 @@
  * display-preference read with no session argument, alongside the rest of the
  * host-native `cuaAccess` controls — joins the admin bucket.
  *
+ * 0.4.0-alpha.1 is a large structural release (new workspace *environments*,
+ * a worktree-UI extraction, host-addressed execution hosts, account packages)
+ * but it moves the wire by only +17 / −10 over rc.5 → 346 methods. rc.5 itself
+ * is a wire no-op: 339 methods, byte-identical to rc.4. The worktree split
+ * renames six Session-scoped `forgePanel` worktree calls to `worktreeUi.*`,
+ * adds four more Session-scoped ones (`follow`, `requestWorktree`,
+ * `restoreWorktree`, `revisit`; all ten are user-side like the calls they
+ * mirror), and removes the old six. `workspace.checkResources` (existence
+ * probe of the caller-supplied folder list — same trust as the already-admitted
+ * `directoryPicker.list`) and `session.resumeQueue` (wakes the caller's own
+ * Session queue, like `session.updateQueue`) are user additions.
+ * `agentPresets.label` (display metadata for a Session preset) stays
+ * admin-side with the rest of its namespace, whose roster is already
+ * admin-only. `workspace.updateEnvironment`
+ * rewrites a Workspace's environments — raw host directories, addressed by
+ * `environmentId`, which is **not** a Session/Workspace id the ownership guard
+ * could check — so it stays admin-side, like the directory choice behind
+ * `workspace.create`. `execHostOption.*` is now host-addressed: `watchHosts`,
+ * `connect`, `listDirectories` and `createWorkspace` enumerate/connect every
+ * configured execution host and create placeholder Workspaces, so the whole
+ * namespace moves admin-only (its session-addressed `clearSelection`,
+ * `setSelection`, `state` are gone). `session.page` is gone too. Result:
+ * **159 user / 186 admin / 1 host-internal** = 346.
+ *
  * `USER_ALLOWED ∪ ADMIN_ONLY_METHODS ∪ HOST_INTERNAL_METHODS` must equal the
  * registry exactly. tests/wire-surface.spec.ts enforces that against the
  * vendored snapshot (tests/fixtures/wire-surface.json) and, when a harness
@@ -126,7 +150,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.3.0-rc.4'
+export const WIRE_SURFACE_DSH_VERSION = '0.4.0-alpha.1'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -156,9 +180,9 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   'session.attachment', 'session.cancel', 'session.control', 'session.create',
   'session.events', 'session.follow', 'session.fork', 'session.list',
   'session.observeEvent', 'session.observeProjections', 'session.observeState',
-  'session.page', 'session.projections', 'session.prompt', 'session.rename',
+  'session.projections', 'session.prompt', 'session.rename',
   'session.search', 'session.selectModel', 'session.state',
-  'session.updateQueue', 'session.wait',
+  'session.updateQueue', 'session.resumeQueue', 'session.wait',
   // ── rewind: gone in 0.3.0-rc.1 ────────────────────────────────────────────
   // 0.3.0-alpha.1 shipped `rewind.rewind` (retract a sent message into a
   // replacement Session, guard-checked like `session.fork`). rc.1 deleted the
@@ -183,6 +207,11 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // ownership-checks `workspaceId` (dsh-login records it on `workspace.create`),
   // and workspaces are per-user in this deployment, so this stays user-side.
   'workspace.archiveAllSessions',
+  // 0.4.0-alpha.1: existence probe for the caller-supplied folder list the
+  // workspace-environment editor shows — no host state is changed and the
+  // same directory visibility is already open through `directoryPicker.list`.
+  // The write half (`workspace.updateEnvironment`) stays admin-side below.
+  'workspace.checkResources',
   // ── goals: per-session goal tracking (renamed from `goal.*`) ──────────────
   'goals.clear', 'goals.complete', 'goals.create', 'goals.edit', 'goals.get',
   'goals.pause', 'goals.resume',
@@ -233,24 +262,34 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // change request the Session is bound to, rejected server-side for a CR the
   // Session does not own). The review writes and `hostReadiness` stay
   // admin-only below.
-  'forgePanel.cancelWorktree',
   'forgePanel.changeRequestChecks', 'forgePanel.changeRequestCommits',
   'forgePanel.changeRequestDiff', 'forgePanel.changeRequestReview',
   'forgePanel.changeRequestReviewWrite', 'forgePanel.changeRequestStates',
   'forgePanel.changeRequestText', 'forgePanel.changeRequestViewed',
   'forgePanel.changesLens',
-  'forgePanel.continueInProject', 'forgePanel.diffBases',
+  'forgePanel.diffBases',
   'forgePanel.dismiss', 'forgePanel.extensions', 'forgePanel.follow',
   'forgePanel.localCommits', 'forgePanel.localDiff', 'forgePanel.localText',
   'forgePanel.localWrite',
   'forgePanel.markReady', 'forgePanel.merge', 'forgePanel.refresh',
   'forgePanel.requestReviews', 'forgePanel.requestWorktree',
-  'forgePanel.restoreWorktree', 'forgePanel.retryWorktree',
+  'forgePanel.restoreWorktree',
   'forgePanel.rerunChecks', 'forgePanel.reviewerCandidates',
   'forgePanel.revisit', 'forgePanel.setAutoMerge', 'forgePanel.setFileViewed',
-  'forgePanel.stopCreation',
   'forgePanel.submitReview', 'forgePanel.track',
-  'forgePanel.updateBranch', 'forgePanel.worktreeBases', 'forgePanel.worktreeCleanup',
+  'forgePanel.updateBranch',
+  // ── worktreeUi: the extracted per-Session worktree controller (0.4.0-alpha.1) ─
+  // Every method is Session-scoped (first wire arg is a Gateway-resolved,
+  // guard ownership-checked `sessionId`). These are the worktree half that
+  // moved out of `forgePanel` (cancelWorktree, continueInProject,
+  // retryWorktree, stopCreation, worktreeBases, worktreeCleanup) plus the
+  // follow/revisit/requestWorktree/restoreWorktree set — same trust shape as
+  // the Session's own shell/git (`terminal.*`).
+  'worktreeUi.cancelWorktree', 'worktreeUi.continueInProject',
+  'worktreeUi.follow', 'worktreeUi.requestWorktree',
+  'worktreeUi.restoreWorktree', 'worktreeUi.retryWorktree',
+  'worktreeUi.revisit', 'worktreeUi.stopCreation',
+  'worktreeUi.worktreeBases', 'worktreeUi.worktreeCleanup',
   // ── llm: the provider/model catalogs the picker renders ───────────────────
   // (`llm.providers`/`llm.models` never existed on this wire line; these are
   // the real names — discovery is what settings→models failed on in issue #4.)
@@ -318,16 +357,9 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // mutation guard, so a pick outside it is rejected at that call, not here.
   'commands.execute', 'commands.list',
   'directoryPicker.createDirectory', 'directoryPicker.list', 'directoryPicker.pick',
-  // 0.3.0-alpha.1 renamed `environmentOption.*` to `execHostOption.*` (the
-  // execution-environment option for a Session: which host its tool calls run
-  // on, and in which directory); the deprecated alias survived until
-  // 0.3.0-rc.2, which removed it from the wire entirely. Same shape, same
-  // guarantee: every method takes the Session as its first wire argument, the
-  // Gateway resolves it, the ownership guard checks it, `setSelection` records
-  // only that Session's `workspace-root/change`, and the directory menu reads
-  // the registered environments through the Host's files API.
-  'execHostOption.clearSelection', 'execHostOption.listDirectories',
-  'execHostOption.setSelection', 'execHostOption.state',
+  // `execHostOption.*` moved admin-only in 0.4.0-alpha.1: its methods now take
+  // a host handle, enumerate/connect every configured execution host, and
+  // create placeholder Workspaces — see ADMIN_ONLY_METHODS below.
   // ── device directory: the caller's own browser registration (alpha.1) ──────
   // `presence` is the per-connection stream every browser tab opens (its
   // payload is the caller's own `DevicePresence { hostId, recognition }`), and
@@ -423,7 +455,20 @@ export const ADMIN_ONLY_METHODS: ReadonlySet<string> = new Set([
   'account.getNotifications', 'account.getProfile', 'account.getState',
   'account.hasRunningAccountTasks', 'account.reportNotificationEvent',
   'account.signOut', 'account.startSignIn', 'account.watch', 'account.watchExpiry',
-  'agentPresets.composed', 'agentPresets.list', 'agentPresets.read', 'agentPresets.select',
+  'agentPresets.composed', 'agentPresets.label', 'agentPresets.list', 'agentPresets.read', 'agentPresets.select',
+  // ── workspace.updateEnvironment: rewrite a Workspace's raw host folders ────
+  // 0.4.0-alpha.1. Addressed by `environmentId`, which the ownership index
+  // cannot map to a Workspace (no Session id in the args), so it stays
+  // operator-side exactly like the directory choice in `workspace.create`.
+  // The read-only existence probe (`workspace.checkResources`) is user-side.
+  'workspace.updateEnvironment',
+  // ── execHostOption: host-addressed execution-host controls (0.4.0-alpha.1) ─
+  // `watchHosts` lists every configured execution host, `connect` opens one,
+  // `listDirectories` reads its filesystem, `createWorkspace` writes a
+  // placeholder Workspace in its store. No Session scope remains after rc.2
+  // retired the session-addressed trio, so the namespace is admin-only.
+  'execHostOption.connect', 'execHostOption.createWorkspace',
+  'execHostOption.listDirectories', 'execHostOption.watchHosts',
   'claudeCodeMods.pressBand', 'claudeCodeMods.watchBand',
   'credentials.describe', 'credentials.set', 'credentials.unset',
   'dynamicCordisRunner.getClientCode', 'dynamicCordisRunner.inventory',

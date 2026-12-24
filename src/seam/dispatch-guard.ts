@@ -123,6 +123,9 @@ export interface WorkspaceFollowFrameLike {
   workspaceIds?: unknown
   archivedSessionIds?: unknown
   pinnedSessionIds?: unknown
+  /** 0.4.0-alpha.1: `environment` increment and `environmentRemoved` id. */
+  environment?: unknown
+  environmentId?: unknown
 }
 
 export function deniedRpc(): { ok: false; error: { code: string; message: string; details: object } } {
@@ -400,6 +403,12 @@ function wrapFollowSource(
  *  - `order` is re-delivered narrowed, or as a `replace` resync when a
  *    previously delivered workspace is no longer visible.
  *  - `archived`/`pinned` are forwarded narrowed to owned sessions.
+ *  - 0.4.0-alpha.1 `environment` increments (the Workspace env list is a
+ *    separate frame now) are forwarded only for delivered/owned Workspaces;
+ *    `environmentRemoved` (an opaque env id) is forwarded like upstream does.
+ *    The upstream feed emits the new Workspace's `environment` frame just
+ *    *before* its `upsert`, so an environment with no holder yet is held back
+ *    and replayed right before the upsert that introduces its owned Workspace.
  *  - Unknown frame shapes are dropped (fail closed) instead of forwarded.
  *
  * The owned-session set is refreshed from the sidecar plus a live session
@@ -413,12 +422,29 @@ export async function* filterWorkspaceFollowFrames(
 ): AsyncGenerator<unknown, void, undefined> {
   const model = new Map<string, Record<string, unknown>>()
   const delivered = new Set<string>()
+  const environments = new Map<string, Record<string, unknown>>()
   let order: string[] = []
   let archived: string[] = []
   let pinned: string[] = []
 
   const stringList = (value: unknown): string[] =>
     Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string' && entry !== '') : []
+
+  const environmentIdOf = (item: Record<string, unknown>): string | undefined => {
+    const environmentId = item.defaultEnvironmentId
+    return typeof environmentId === 'string' && environmentId !== '' ? environmentId : undefined
+  }
+
+  const environmentsFor = (items: readonly Record<string, unknown>[]): Record<string, unknown>[] => {
+    const result: Record<string, unknown>[] = []
+    for (const item of items) {
+      const environmentId = environmentIdOf(item)
+      if (environmentId === undefined) continue
+      const environment = environments.get(environmentId)
+      if (environment !== undefined) result.push(environment)
+    }
+    return result
+  }
 
   const ownsWorkspace = (item: Record<string, unknown>, owned: ReadonlySet<string>): boolean => {
     const workspaceId = item.workspaceId
@@ -442,10 +468,16 @@ export async function* filterWorkspaceFollowFrames(
       const item = model.get(id)
       if (item !== undefined && ownsWorkspace(item, owned)) items.push(narrowItem(item, owned))
     }
+    delivered.clear()
+    for (const item of items) {
+      const workspaceId = item.workspaceId
+      if (typeof workspaceId === 'string') delivered.add(workspaceId)
+    }
     return {
       type: 'replace',
       value: {
         items,
+        environments: environmentsFor(items),
         archivedSessionIds: archived.filter(sessionId => owned.has(sessionId)),
         pinnedSessionIds: pinned.filter(sessionId => owned.has(sessionId)),
       },
@@ -466,11 +498,26 @@ export async function* filterWorkspaceFollowFrames(
       case 'replace': {
         const value = frame.value
         if (typeof value !== 'object' || value === null || !Array.isArray((value as { items?: unknown }).items)) continue
-        const baseline = value as { items: unknown[]; archivedSessionIds?: unknown; pinnedSessionIds?: unknown }
+        const baseline = value as {
+          items: unknown[]
+          environments?: unknown
+          archivedSessionIds?: unknown
+          pinnedSessionIds?: unknown
+        }
         model.clear()
         delivered.clear()
+        environments.clear()
         archived = stringList(baseline.archivedSessionIds)
         pinned = stringList(baseline.pinnedSessionIds)
+        if (Array.isArray(baseline.environments)) {
+          for (const entry of baseline.environments) {
+            if (typeof entry !== 'object' || entry === null) continue
+            const environment = entry as Record<string, unknown>
+            const environmentId = environment.environmentId
+            if (typeof environmentId !== 'string' || environmentId === '') continue
+            environments.set(environmentId, environment)
+          }
+        }
         const items: Record<string, unknown>[] = []
         for (const entry of baseline.items) {
           if (typeof entry !== 'object' || entry === null) continue
@@ -488,6 +535,7 @@ export async function* filterWorkspaceFollowFrames(
           value: {
             ...baseline,
             items,
+            environments: environmentsFor(items),
             archivedSessionIds: archived.filter(sessionId => owned.has(sessionId)),
             pinnedSessionIds: pinned.filter(sessionId => owned.has(sessionId)),
           },
@@ -502,7 +550,16 @@ export async function* filterWorkspaceFollowFrames(
         if (typeof workspaceId !== 'string' || workspaceId === '') continue
         model.set(workspaceId, item)
         if (ownsWorkspace(item, owned)) {
+          const introduced = !delivered.has(workspaceId)
           delivered.add(workspaceId)
+          if (introduced) {
+            // The new Workspace's environment arrived one frame earlier (upstream
+            // yields it before the upsert); replay it now that the Workspace is
+            // delivered, in the same order the upstream feed uses.
+            const environmentId = environmentIdOf(item)
+            const environment = environmentId === undefined ? undefined : environments.get(environmentId)
+            if (environment !== undefined) yield { type: 'environment', environment }
+          }
           yield { type: 'upsert', workspace: narrowItem(item, owned) }
         } else if (delivered.has(workspaceId)) {
           // The client has already seen this workspace; it just lost
@@ -545,6 +602,35 @@ export async function* filterWorkspaceFollowFrames(
       case 'pinned': {
         pinned = stringList(frame.pinnedSessionIds)
         yield { type: 'pinned', pinnedSessionIds: pinned.filter(sessionId => owned.has(sessionId)) }
+        break
+      }
+      case 'environment': {
+        const environment = frame.environment
+        if (typeof environment !== 'object' || environment === null) continue
+        const record = environment as Record<string, unknown>
+        const environmentId = record.environmentId
+        if (typeof environmentId !== 'string' || environmentId === '') continue
+        environments.set(environmentId, record)
+        let holders = 0
+        let anyHidden = false
+        for (const id of delivered) {
+          const item = model.get(id)
+          if (item === undefined || environmentIdOf(item) !== environmentId) continue
+          holders += 1
+          if (!visibleId(id, owned)) anyHidden = true
+        }
+        if (holders === 0) break // held for the upsert that introduces its Workspace
+        if (anyHidden) yield filteredBaseline(owned)
+        else yield { type: 'environment', environment: record }
+        break
+      }
+      case 'environmentRemoved': {
+        const environmentId = frame.environmentId
+        if (typeof environmentId !== 'string' || environmentId === '') continue
+        environments.delete(environmentId)
+        // Upstream sends this (opaque env id only) to every caller, because it
+        // cannot correlate an env id with a hidden Workspace.
+        yield { type: 'environmentRemoved', environmentId }
         break
       }
       default:

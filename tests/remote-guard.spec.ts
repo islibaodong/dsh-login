@@ -178,7 +178,7 @@ describe('wrapRemoteGateway (option A isolation glue)', () => {
   it('rejects a call addressing a session outside the owned set', async () => {
     const g = fakeGateway()
     const wrapped = wrapRemoteGateway(g, () => alice, id => owned.has(id))
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's-foreign' } }))
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's-foreign' } }))
       .rejects.toThrow(/forbidden/)
     await expect(wrapped.invoke({ namespace: 'workspace', method: 'rename', args: { workspaceId: 'w-foreign' } }))
       .rejects.toThrow(/forbidden/)
@@ -220,8 +220,8 @@ describe('wrapRemoteGateway (option A isolation glue)', () => {
   it('passes a call addressing an owned id', async () => {
     const g = fakeGateway()
     const wrapped = wrapRemoteGateway(g, () => alice, id => owned.has(id))
-    const res = await wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's-1' } })
-    expect(res).toEqual({ invoked: 'session.page' })
+    const res = await wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's-1' } })
+    expect(res).toEqual({ invoked: 'session.state' })
   })
 
   it('guards the stream path identically', async () => {
@@ -348,9 +348,9 @@ describe('composed seam end-to-end (agents → createRemoteIsolation → wrapRem
   it('allows a user to read their own session and blocks a foreign one', async () => {
     const { wrapped, calls, setCurrent } = compose()
     setCurrent('s1') // alice active
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's1' } })).resolves.toBe('ok')
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's1' } })).resolves.toBe('ok')
     expect(calls).toHaveLength(1)
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's2' } }))
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's2' } }))
       .rejects.toThrow(/forbidden/)
     expect(calls).toHaveLength(1) // foreign call never reached the gateway
   })
@@ -359,8 +359,8 @@ describe('composed seam end-to-end (agents → createRemoteIsolation → wrapRem
     const { wrapped, calls, setCurrent } = compose()
     // bob active — he may read his own session, not alice's.
     setCurrent('s2')
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's2' } })).resolves.toBe('ok')
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's1' } }))
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's2' } })).resolves.toBe('ok')
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's1' } }))
       .rejects.toThrow(/forbidden/)
     expect(calls).toHaveLength(1)
   })
@@ -377,7 +377,7 @@ describe('composed seam end-to-end (agents → createRemoteIsolation → wrapRem
     calls.length = 0
     setCurrent('admin-session')
     await expect(wrapped.invoke({ namespace: 'credentials', method: 'list', args: {} })).resolves.toBe('ok')
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's1' } })).resolves.toBe('ok')
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's1' } })).resolves.toBe('ok')
     expect(calls).toHaveLength(2)
   })
 })
@@ -407,9 +407,9 @@ describe('wrapRemoteGateway forwards non-dispatch gateway members (DSH 0.2.0-rc.
   it('keeps the guarded invoke/stream semantics on the spread wrapper', async () => {
     const g = fakeGateway()
     const wrapped = wrapRemoteGateway(g, () => alice, id => owned.has(id))
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's-1' } }))
-      .resolves.toEqual({ invoked: 'session.page' })
-    await expect(wrapped.invoke({ namespace: 'session', method: 'page', args: { sessionId: 's-9' } }))
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's-1' } }))
+      .resolves.toEqual({ invoked: 'session.state' })
+    await expect(wrapped.invoke({ namespace: 'session', method: 'state', args: { sessionId: 's-9' } }))
       .rejects.toThrow(/forbidden/)
     expect(g.calls).toHaveLength(1)
   })

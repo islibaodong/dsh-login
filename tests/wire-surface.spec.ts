@@ -71,8 +71,8 @@ describe('wire surface classification', () => {
   it('keeps the bucket sizes deliberate', () => {
     // A silent shrink here means a user feature was demoted without a test
     // change; a silent growth means the admin boundary moved.
-    expect(USER_ALLOWED.size).toBe(158)
-    expect(ADMIN_ONLY_METHODS.size).toBe(180)
+    expect(USER_ALLOWED.size).toBe(159)
+    expect(ADMIN_ONLY_METHODS.size).toBe(186)
     expect(HOST_INTERNAL_METHODS.size).toBe(1)
   })
 
@@ -80,7 +80,7 @@ describe('wire surface classification', () => {
     const checkout = liveCheckout()
     if (checkout === undefined) {
       // No checkout on this machine: the vendored snapshot is the authority.
-      expect(snapshotMethods.length).toBe(339)
+      expect(snapshotMethods.length).toBe(346)
       return
     }
     const live = enumerateWireSurface(checkout)
@@ -114,7 +114,6 @@ describe('wire surface classification', () => {
       'directoryPicker.createDirectory',
       'workspace.create',
       'workspace.follow',
-      'session.page',
       'skills.list',
       'goals.create',
     ]) {
@@ -146,6 +145,34 @@ describe('wire surface classification', () => {
     ]) {
       expect(isUserAllowed(method)).toBe(false)
       expect(classifyWireMethod(method)).toBe('admin')
+    }
+  })
+
+  it('classifies the 0.4.0-alpha.1 workspace-environment and worktree additions', () => {
+    // New session/workspace-scoped members of the user surface.
+    for (const method of [
+      'session.resumeQueue', 'workspace.checkResources',
+      'worktreeUi.follow', 'worktreeUi.requestWorktree', 'worktreeUi.revisit',
+    ]) {
+      expect(classifyWireMethod(method), `${method} should be user-side`).toBe('user')
+    }
+    // Host-addressed surfaces (raw workspace folders, every execution host)
+    // stay operator-side; the retired spellings must not linger as dead entries.
+    for (const method of [
+      'workspace.updateEnvironment',
+      'agentPresets.label',
+      'execHostOption.connect', 'execHostOption.createWorkspace',
+      'execHostOption.listDirectories', 'execHostOption.watchHosts',
+    ]) {
+      expect(classifyWireMethod(method), `${method} should be admin-side`).toBe('admin')
+    }
+    for (const method of [
+      'session.page', 'forgePanel.cancelWorktree', 'forgePanel.continueInProject',
+      'forgePanel.retryWorktree', 'forgePanel.stopCreation',
+      'forgePanel.worktreeBases', 'forgePanel.worktreeCleanup',
+      'execHostOption.clearSelection', 'execHostOption.setSelection', 'execHostOption.state',
+    ]) {
+      expect(isKnownWireMethod(method), `${method} was retired in 0.4.0-alpha.1`).toBe(false)
     }
   })
 })

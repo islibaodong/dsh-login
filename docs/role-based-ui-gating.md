@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-23 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-24 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -511,6 +511,36 @@ is alpha.4. dsh-login **0.3.23** stays current (`master` == `origin/master` == `
 byte-identical, buckets **151 / 164 / 1**), `PrincipalMap` still **owner only**
 (`packages/typert/protocol/src/types.ts:455`, entry at `:457`), the same **2 informational
 multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 tests green**.
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-24 — DSH 0.4.0-alpha.1 released (also rc.5); adapted as dsh-login 0.3.32
+
+New releases appeared: npm `alpha` = **0.4.0-alpha.1** (`2026-12-23T14:38:31.628Z`; tag
+`dsh-v0.4.0-alpha.1` → `e018ed8b99`), and `next` = **0.3.0-rc.5** (`2026-12-23T08:53:49.713Z`;
+tag → `42235f1263`); `latest` remains 0.3.0-rc.4. dsh-login **0.3.32** (`v0.3.31` → `33a50a1`
+was the previous latest). rc.4 → rc.5 is a wire no-op (339); rc.5 → alpha.1 moves the wire
+**339 → 346** (+17 / −10), buckets **159 user / 186 admin / 1 host-internal**
+(`workspace.checkResources`, `session.resumeQueue` and ten `worktreeUi.*` user-side;
+`workspace.updateEnvironment`, `agentPresets.label` and the host-addressed `execHostOption.*`
+family admin-side). `WIRE_SURFACE_DSH_VERSION` = `0.4.0-alpha.1`.
+
+The whole-UI gate levers did **not** move at alpha.1: `webserver` only moved its
+`IndexInjection` types to `src/types.ts`; `clientModules.graphFor(principal)` and the
+`webserver/index-inject` two-argument per-peer hook are unchanged, so the shipped binary
+`uiRoleGate` keeps working (live verified: admin `/` returns the boot graph; alice capabilities
+159 vs admin 345). The dispatch guard did change for the new workspace-environment follow frames
+(see [`docs/adapt-dsh-0.4.0-alpha.1.md`](adapt-dsh-0.4.0-alpha.1.md) §2.1) — not a role model.
+
+**No upstream role model:** `PrincipalMap` still declares only `owner`
+(`packages/typert/protocol/src/types.ts:455-461`); `git grep` over `packages apps` still yields
+**1** `multi.?user|multiuser` hit (NSIS `initMultiUser`, `apps/desktop/scripts/windows-directory-installer.mjs:109`)
+and **1** `role.?based|\brbac\b` hit (`packages/api/remote-access/README.md:2`). The new
+`packages/account` packages (`deepseek-account` / `deepseek-auth` / `deepseek-chat-import`) are a
+single-host **DeepSeek cloud account sign-in**, not local multi-user accounts, roles, or
+per-local-user permissions.
 
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real

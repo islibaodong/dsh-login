@@ -629,7 +629,7 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.3.0-rc.4";
+var WIRE_SURFACE_DSH_VERSION = "0.4.0-alpha.1";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -649,7 +649,6 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "session.observeEvent",
   "session.observeProjections",
   "session.observeState",
-  "session.page",
   "session.projections",
   "session.prompt",
   "session.rename",
@@ -657,6 +656,7 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "session.selectModel",
   "session.state",
   "session.updateQueue",
+  "session.resumeQueue",
   "session.wait",
   // ── rewind: gone in 0.3.0-rc.1 ────────────────────────────────────────────
   // 0.3.0-alpha.1 shipped `rewind.rewind` (retract a sent message into a
@@ -689,6 +689,11 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ownership-checks `workspaceId` (dsh-login records it on `workspace.create`),
   // and workspaces are per-user in this deployment, so this stays user-side.
   "workspace.archiveAllSessions",
+  // 0.4.0-alpha.1: existence probe for the caller-supplied folder list the
+  // workspace-environment editor shows — no host state is changed and the
+  // same directory visibility is already open through `directoryPicker.list`.
+  // The write half (`workspace.updateEnvironment`) stays admin-side below.
+  "workspace.checkResources",
   // ── goals: per-session goal tracking (renamed from `goal.*`) ──────────────
   "goals.clear",
   "goals.complete",
@@ -746,7 +751,6 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // change request the Session is bound to, rejected server-side for a CR the
   // Session does not own). The review writes and `hostReadiness` stay
   // admin-only below.
-  "forgePanel.cancelWorktree",
   "forgePanel.changeRequestChecks",
   "forgePanel.changeRequestCommits",
   "forgePanel.changeRequestDiff",
@@ -756,7 +760,6 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "forgePanel.changeRequestText",
   "forgePanel.changeRequestViewed",
   "forgePanel.changesLens",
-  "forgePanel.continueInProject",
   "forgePanel.diffBases",
   "forgePanel.dismiss",
   "forgePanel.extensions",
@@ -771,18 +774,31 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "forgePanel.requestReviews",
   "forgePanel.requestWorktree",
   "forgePanel.restoreWorktree",
-  "forgePanel.retryWorktree",
   "forgePanel.rerunChecks",
   "forgePanel.reviewerCandidates",
   "forgePanel.revisit",
   "forgePanel.setAutoMerge",
   "forgePanel.setFileViewed",
-  "forgePanel.stopCreation",
   "forgePanel.submitReview",
   "forgePanel.track",
   "forgePanel.updateBranch",
-  "forgePanel.worktreeBases",
-  "forgePanel.worktreeCleanup",
+  // ── worktreeUi: the extracted per-Session worktree controller (0.4.0-alpha.1) ─
+  // Every method is Session-scoped (first wire arg is a Gateway-resolved,
+  // guard ownership-checked `sessionId`). These are the worktree half that
+  // moved out of `forgePanel` (cancelWorktree, continueInProject,
+  // retryWorktree, stopCreation, worktreeBases, worktreeCleanup) plus the
+  // follow/revisit/requestWorktree/restoreWorktree set — same trust shape as
+  // the Session's own shell/git (`terminal.*`).
+  "worktreeUi.cancelWorktree",
+  "worktreeUi.continueInProject",
+  "worktreeUi.follow",
+  "worktreeUi.requestWorktree",
+  "worktreeUi.restoreWorktree",
+  "worktreeUi.retryWorktree",
+  "worktreeUi.revisit",
+  "worktreeUi.stopCreation",
+  "worktreeUi.worktreeBases",
+  "worktreeUi.worktreeCleanup",
   // ── llm: the provider/model catalogs the picker renders ───────────────────
   // (`llm.providers`/`llm.models` never existed on this wire line; these are
   // the real names — discovery is what settings→models failed on in issue #4.)
@@ -878,18 +894,9 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "directoryPicker.createDirectory",
   "directoryPicker.list",
   "directoryPicker.pick",
-  // 0.3.0-alpha.1 renamed `environmentOption.*` to `execHostOption.*` (the
-  // execution-environment option for a Session: which host its tool calls run
-  // on, and in which directory); the deprecated alias survived until
-  // 0.3.0-rc.2, which removed it from the wire entirely. Same shape, same
-  // guarantee: every method takes the Session as its first wire argument, the
-  // Gateway resolves it, the ownership guard checks it, `setSelection` records
-  // only that Session's `workspace-root/change`, and the directory menu reads
-  // the registered environments through the Host's files API.
-  "execHostOption.clearSelection",
-  "execHostOption.listDirectories",
-  "execHostOption.setSelection",
-  "execHostOption.state",
+  // `execHostOption.*` moved admin-only in 0.4.0-alpha.1: its methods now take
+  // a host handle, enumerate/connect every configured execution host, and
+  // create placeholder Workspaces — see ADMIN_ONLY_METHODS below.
   // ── device directory: the caller's own browser registration (alpha.1) ──────
   // `presence` is the per-connection stream every browser tab opens (its
   // payload is the caller's own `DevicePresence { hostId, recognition }`), and
@@ -959,9 +966,25 @@ var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "account.watch",
   "account.watchExpiry",
   "agentPresets.composed",
+  "agentPresets.label",
   "agentPresets.list",
   "agentPresets.read",
   "agentPresets.select",
+  // ── workspace.updateEnvironment: rewrite a Workspace's raw host folders ────
+  // 0.4.0-alpha.1. Addressed by `environmentId`, which the ownership index
+  // cannot map to a Workspace (no Session id in the args), so it stays
+  // operator-side exactly like the directory choice in `workspace.create`.
+  // The read-only existence probe (`workspace.checkResources`) is user-side.
+  "workspace.updateEnvironment",
+  // ── execHostOption: host-addressed execution-host controls (0.4.0-alpha.1) ─
+  // `watchHosts` lists every configured execution host, `connect` opens one,
+  // `listDirectories` reads its filesystem, `createWorkspace` writes a
+  // placeholder Workspace in its store. No Session scope remains after rc.2
+  // retired the session-addressed trio, so the namespace is admin-only.
+  "execHostOption.connect",
+  "execHostOption.createWorkspace",
+  "execHostOption.listDirectories",
+  "execHostOption.watchHosts",
   "claudeCodeMods.pressBand",
   "claudeCodeMods.watchBand",
   "credentials.describe",
@@ -1939,10 +1962,25 @@ function wrapFollowSource(source, peer, deps, warn) {
 async function* filterWorkspaceFollowFrames(source, deps, user) {
   const model = /* @__PURE__ */ new Map();
   const delivered = /* @__PURE__ */ new Set();
+  const environments = /* @__PURE__ */ new Map();
   let order = [];
   let archived = [];
   let pinned = [];
   const stringList = (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === "string" && entry !== "") : [];
+  const environmentIdOf = (item) => {
+    const environmentId = item.defaultEnvironmentId;
+    return typeof environmentId === "string" && environmentId !== "" ? environmentId : void 0;
+  };
+  const environmentsFor = (items) => {
+    const result = [];
+    for (const item of items) {
+      const environmentId = environmentIdOf(item);
+      if (environmentId === void 0) continue;
+      const environment = environments.get(environmentId);
+      if (environment !== void 0) result.push(environment);
+    }
+    return result;
+  };
   const ownsWorkspace = (item, owned) => {
     const workspaceId = item.workspaceId;
     if (typeof workspaceId !== "string" || workspaceId === "") return false;
@@ -1963,10 +2001,16 @@ async function* filterWorkspaceFollowFrames(source, deps, user) {
       const item = model.get(id);
       if (item !== void 0 && ownsWorkspace(item, owned)) items.push(narrowItem(item, owned));
     }
+    delivered.clear();
+    for (const item of items) {
+      const workspaceId = item.workspaceId;
+      if (typeof workspaceId === "string") delivered.add(workspaceId);
+    }
     return {
       type: "replace",
       value: {
         items,
+        environments: environmentsFor(items),
         archivedSessionIds: archived.filter((sessionId) => owned.has(sessionId)),
         pinnedSessionIds: pinned.filter((sessionId) => owned.has(sessionId))
       }
@@ -1988,8 +2032,18 @@ async function* filterWorkspaceFollowFrames(source, deps, user) {
         const baseline = value;
         model.clear();
         delivered.clear();
+        environments.clear();
         archived = stringList(baseline.archivedSessionIds);
         pinned = stringList(baseline.pinnedSessionIds);
+        if (Array.isArray(baseline.environments)) {
+          for (const entry of baseline.environments) {
+            if (typeof entry !== "object" || entry === null) continue;
+            const environment = entry;
+            const environmentId = environment.environmentId;
+            if (typeof environmentId !== "string" || environmentId === "") continue;
+            environments.set(environmentId, environment);
+          }
+        }
         const items = [];
         for (const entry of baseline.items) {
           if (typeof entry !== "object" || entry === null) continue;
@@ -2007,6 +2061,7 @@ async function* filterWorkspaceFollowFrames(source, deps, user) {
           value: {
             ...baseline,
             items,
+            environments: environmentsFor(items),
             archivedSessionIds: archived.filter((sessionId) => owned.has(sessionId)),
             pinnedSessionIds: pinned.filter((sessionId) => owned.has(sessionId))
           }
@@ -2021,7 +2076,13 @@ async function* filterWorkspaceFollowFrames(source, deps, user) {
         if (typeof workspaceId !== "string" || workspaceId === "") continue;
         model.set(workspaceId, item);
         if (ownsWorkspace(item, owned)) {
+          const introduced = !delivered.has(workspaceId);
           delivered.add(workspaceId);
+          if (introduced) {
+            const environmentId = environmentIdOf(item);
+            const environment = environmentId === void 0 ? void 0 : environments.get(environmentId);
+            if (environment !== void 0) yield { type: "environment", environment };
+          }
           yield { type: "upsert", workspace: narrowItem(item, owned) };
         } else if (delivered.has(workspaceId)) {
           delivered.delete(workspaceId);
@@ -2062,6 +2123,33 @@ async function* filterWorkspaceFollowFrames(source, deps, user) {
       case "pinned": {
         pinned = stringList(frame.pinnedSessionIds);
         yield { type: "pinned", pinnedSessionIds: pinned.filter((sessionId) => owned.has(sessionId)) };
+        break;
+      }
+      case "environment": {
+        const environment = frame.environment;
+        if (typeof environment !== "object" || environment === null) continue;
+        const record = environment;
+        const environmentId = record.environmentId;
+        if (typeof environmentId !== "string" || environmentId === "") continue;
+        environments.set(environmentId, record);
+        let holders = 0;
+        let anyHidden = false;
+        for (const id of delivered) {
+          const item = model.get(id);
+          if (item === void 0 || environmentIdOf(item) !== environmentId) continue;
+          holders += 1;
+          if (!visibleId(id, owned)) anyHidden = true;
+        }
+        if (holders === 0) break;
+        if (anyHidden) yield filteredBaseline(owned);
+        else yield { type: "environment", environment: record };
+        break;
+      }
+      case "environmentRemoved": {
+        const environmentId = frame.environmentId;
+        if (typeof environmentId !== "string" || environmentId === "") continue;
+        environments.delete(environmentId);
+        yield { type: "environmentRemoved", environmentId };
         break;
       }
       default:

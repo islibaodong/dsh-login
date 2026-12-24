@@ -186,7 +186,7 @@ describe('dispatch shadows (issue #11)', () => {
     const h = harness()
     h.ownership.record('victim-session', 'root')
     const peer = tagAs(h, 'alice', false)
-    const result = await h.gateway.dispatchRpc('session/page', { args: { sessionId: 'victim-session' } }, new AbortController().signal, peer)
+    const result = await h.gateway.dispatchRpc('session/state', { args: { sessionId: 'victim-session' } }, new AbortController().signal, peer)
     expect(result).toEqual(deniedRpc())
     expect(calls(h).dispatchCalls).toHaveLength(0)
   })
@@ -195,7 +195,7 @@ describe('dispatch shadows (issue #11)', () => {
     const h = harness()
     h.ownership.record('alice-session', 'alice')
     const peer = tagAs(h, 'alice', false)
-    const result = await h.gateway.dispatchRpc('session/page', { args: { sessionId: 'alice-session' } }, new AbortController().signal, peer)
+    const result = await h.gateway.dispatchRpc('session/state', { args: { sessionId: 'alice-session' } }, new AbortController().signal, peer)
     expect(result).toEqual({ ok: true, value: null })
     expect(calls(h).dispatchCalls).toHaveLength(1)
   })
@@ -218,8 +218,21 @@ describe('workspace.follow stream filtering (issue #11)', () => {
     return frames
   }
 
-  const workspace = (workspaceId: string, sessionIds: string[], title = workspaceId): Frame => ({
+  const environment = (environmentId: string): Frame => ({
+    environmentId,
+    resources: [{ kind: 'main', path: `E:/host/${environmentId}` }],
+    createdAt: 0,
+    updatedAt: 0,
+  })
+
+  const workspace = (
+    workspaceId: string,
+    sessionIds: string[],
+    title = workspaceId,
+    defaultEnvironmentId = `env-${workspaceId}`,
+  ): Frame => ({
     workspaceId,
+    defaultEnvironmentId,
     path: `E:/host/${workspaceId}`,
     title,
     sessionIds,
@@ -227,9 +240,9 @@ describe('workspace.follow stream filtering (issue #11)', () => {
     updatedAt: 0,
   })
 
-  const baseline = (items: Frame[]): Frame => ({
+  const baseline = (items: Frame[], environments: Frame[] = items.map(item => environment(String(item.defaultEnvironmentId)))): Frame => ({
     type: 'baseline',
-    value: { items, archivedSessionIds: [], pinnedSessionIds: [] },
+    value: { items, environments, archivedSessionIds: [], pinnedSessionIds: [] },
   })
 
   it('narrows the baseline to the user’s workspaces and owned sessions', async () => {
@@ -327,6 +340,45 @@ describe('workspace.follow stream filtering (issue #11)', () => {
     const upsert = frames[1]!.workspace as { sessionIds: string[] }
     expect(upsert.sessionIds).toEqual(['s-alice-new'])
   })
+
+  it('delivers only the environments of the user’s own workspaces in a baseline', async () => {
+    const ownership = new OwnershipIndex(tmpFile())
+    ownership.record('ws-alice', 'alice')
+    const deps = { store: new SessionStore(3600), ownership, sessionSource: () => undefined }
+    const source = (async function* (): AsyncGenerator<Frame> {
+      yield baseline(
+        [workspace('ws-alice', []), workspace('ws-root', [])],
+        [environment('env-ws-alice'), environment('env-ws-root')],
+      )
+    })()
+    const frames = await collect(filterWorkspaceFollowFrames(source, deps, { username: 'alice', isAdmin: false }))
+    const value = frames[0]!.value as { items: Array<{ workspaceId: string }>; environments: Array<{ environmentId: string }> }
+    expect(value.items.map(item => item.workspaceId)).toEqual(['ws-alice'])
+    expect(value.environments.map(item => item.environmentId)).toEqual(['env-ws-alice'])
+  })
+
+  it('replays the pre-upsert environment frame for a newly visible workspace, and drops foreign environments', async () => {
+    const ownership = new OwnershipIndex(tmpFile())
+    ownership.record('ws-new', 'alice')
+    const deps = { store: new SessionStore(3600), ownership, sessionSource: () => undefined }
+    const source = (async function* (): AsyncGenerator<Frame> {
+      yield baseline([])
+      // Upstream order: the new Workspace's environment arrives before its upsert.
+      yield { type: 'environment', environment: environment('env-ws-new') }
+      yield { type: 'upsert', workspace: workspace('ws-new', []) }
+      // A foreign workspace's environment never becomes visible.
+      yield { type: 'environment', environment: environment('env-ws-root') }
+      yield { type: 'upsert', workspace: workspace('ws-root', []) }
+      // A live environment increment for an already-delivered workspace passes through.
+      yield { type: 'environment', environment: environment('env-ws-new') }
+      yield { type: 'environmentRemoved', environmentId: 'env-ws-new' }
+    })()
+    const frames = await collect(filterWorkspaceFollowFrames(source, deps, { username: 'alice', isAdmin: false }))
+    expect(frames.map(frame => frame.type)).toEqual(['baseline', 'environment', 'upsert', 'environment', 'environmentRemoved'])
+    expect((frames[1] as { environment: { environmentId: string } }).environment.environmentId).toBe('env-ws-new')
+    expect((frames[3] as { environment: { environmentId: string } }).environment.environmentId).toBe('env-ws-new')
+    expect(frames[4]).toEqual({ type: 'environmentRemoved', environmentId: 'env-ws-new' })
+  })
 })
 
 describe('dispatch guard regression coverage (issue #11)', () => {
@@ -337,7 +389,7 @@ describe('dispatch guard regression coverage (issue #11)', () => {
     const { token } = h.store.create('alice', false)
     const peer = h.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer as unknown
     // The sessionId is owned but the workspaceId is not: the call is denied.
-    const result = await h.gateway.dispatchRpc('session/page', { args: { sessionId: 'alice-session', workspaceId: 'root-ws' } }, new AbortController().signal, peer)
+    const result = await h.gateway.dispatchRpc('session/state', { args: { sessionId: 'alice-session', workspaceId: 'root-ws' } }, new AbortController().signal, peer)
     expect(result).toEqual(deniedRpc())
     expect(calls(h).dispatchCalls).toHaveLength(0)
   })
