@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-24 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-25 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -511,6 +511,27 @@ is alpha.4. dsh-login **0.3.23** stays current (`master` == `origin/master` == `
 byte-identical, buckets **151 / 164 / 1**), `PrincipalMap` still **owner only**
 (`packages/typert/protocol/src/types.ts:455`, entry at `:457`), the same **2 informational
 multi-user/RBAC hits** in `packages apps`, and the full suite **25 files / 325 tests green**.
+
+Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
+named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
+boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-25 — daily watch at DSH 0.4.0-alpha.1 (no newer release)
+
+No release after alpha.1: npm `alpha` = **0.4.0-alpha.1** (`2026-12-23T14:38:31.628Z`),
+`next` = 0.3.0-rc.5, `latest` = 0.3.0-rc.4, with the published version list still ending at
+alpha.1. GitHub's newest release is `dsh-v0.4.0-alpha.1` (`2026-12-23T13:50:08Z`), and
+`origin/master` is still the tag commit `e018ed8b99` (0 commits after it). dsh-login **0.3.32**
+stays current (`master` == `origin/master` == `91a3cfe`; tag `v0.3.32` → `91a3cfe`). Today's
+re-checks: wire re-dump **346 == 346** (fixture byte-identical, SHA-256
+`0A4B267C5D2DCFA9EC068DA1B2ECC23ECD3DD812403E799B15310508190ECDAF`, buckets **159 / 186 / 1**),
+`PrincipalMap` still **owner only** (`packages/typert/protocol/src/types.ts:455-461`), and the same
+**2 informational multi-user/RBAC hits** in `packages apps`
+(`packages/api/remote-access/README.md:2` and the NSIS `initMultiUser` macro at
+`apps/desktop/scripts/windows-directory-installer.mjs:109`). The full suite is **26 files / 341
+tests green** (Node 24.22.3; imports 31/31, legacy runner 40, `dist/` byte-clean). The default
+running GUI is still DSH 0.3.0-rc.4 with dsh-login 0.3.31 and was not restarted; the alpha.1 live
+check of 0.3.32 used an isolated DSH_HOME and port 3991.
 
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real

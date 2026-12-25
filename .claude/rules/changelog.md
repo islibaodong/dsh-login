@@ -1,3 +1,55 @@
+## 2026-12-25 (scheduled watch) — no new DSH release after 0.4.0-alpha.1; 0.3.32 current; wire 346 and 26/341 re-verified; no adaptation, no publish
+
+- Trigger: scheduled `0 12 * * *` Asia/Shanghai watch
+  (`2026-12-25T04:00:01.789Z` / `12:00 +0800`).
+- Detection (git, npm, GitHub — all unchanged since the 12-24 adaptation):
+  - npm: `@deepseek-ai/dsh` `alpha` = **0.4.0-alpha.1** (published
+    `2026-12-23T14:38:31.628Z`), `next` = **0.3.0-rc.5** (`2026-12-23T08:53:49.713Z`),
+    `latest` = **0.3.0-rc.4** (`2026-12-17T12:17:16.542Z`); the version list still ends at
+    alpha.1. `@islibaodong/dsh-login` `latest` = **0.3.32**.
+  - Git/GitHub: newest remote tag stays **`dsh-v0.4.0-alpha.1`** →
+    `e018ed8b99eca2bef24dcd5299146e4e9ab002c4`, and `origin/master` is the same commit (0 commits
+    after the tag). GitHub's newest release is `dsh-v0.4.0-alpha.1`
+    (`2026-12-23T13:50:08Z`, prerelease).
+  - Local DSH: the main checkout is still detached at **`dsh-v0.3.0-rc.4`**
+    (`22a53e17f6b4c38096bfa655da76c46f2f9887b3`); both root and `apps/cli` report
+    **0.3.0-rc.4**, and Runtime `getVersion` confirms the running CLI is **0.3.0-rc.4**. Its
+    pre-existing `M CLAUDE.md` / `?? bz.md` / `?? start-dsh-lan.*` were left untouched. The
+    already-built alpha.1 worktree `E:\code\deepseek-harness-wt-04a1` is at `e018ed8b99`.
+  - dsh-login: `master` == `origin/master` == **`91a3cfe`**, package and npm `latest` both
+    **0.3.32**, tag `v0.3.32` → `91a3cfe`; working tree clean.
+- **Local runtime (not switched):** the GUI at **127.0.0.1:3080** is DSH **0.3.0-rc.4** with
+  profile plugin **0.3.31** (profile dist SHA-256
+  `7B6CC62159988C6B3A1C168DD3E0955A42204E7D177ABF36C61747DB855AAE90`, the verified 0.3.31
+  build; repo 0.3.32 `dist/index.js` is
+  `E38D7C273DBE0D3C306C47C54EFAC874D726860792961846EF7B2C0A86299EC3`). It still serves
+  dsh-login: `/` → **302 `/login`**, `/login` → **200**, anonymous `/api/auth/me` and
+  `/api/auth/capabilities` → **401**. The 12-24 alpha.1 live check used an isolated DSH_HOME and
+  port 3991; the default scheduled-session runtime was deliberately not restarted or replaced.
+- Drift radar: `enumerateWireSurface` over the built alpha.1 worktree → **346 == 346** methods,
+  fixture **byte-identical** (SHA-256
+  `0A4B267C5D2DCFA9EC068DA1B2ECC23ECD3DD812403E799B15310508190ECDAF`). Buckets stay
+  **159 user / 186 admin / 1 host-internal**; `WIRE_SURFACE_DSH_VERSION` remains
+  `0.4.0-alpha.1`. The classification test's live-registry cross-check ran against
+  `DSH_HARNESS_CHECKOUT=E:\code\deepseek-harness-wt-04a1` and passed.
+- Verification (Node **24.22.3**): `vitest run` **26 files / 341 tests green**; legacy
+  `tests/runner.mjs` **40 passed**; `verify-imports.mjs` **31 ok / 0 fail**; host and client build
+  scripts green and all three `dist/` files byte-identical, `git diff --exit-code -- dist/` clean.
+- Multi-user / RBAC at 0.4.0-alpha.1: unchanged — `PrincipalMap` still declares **owner only**
+  (`packages/typert/protocol/src/types.ts:455-461`); case-insensitive `git grep` over
+  `packages apps` gives the same **2 informational hits** (`multi.?user` → NSIS `initMultiUser` at
+  `apps/desktop/scripts/windows-directory-installer.mjs:109`; `role.?based|\brbac\b` →
+  `packages/api/remote-access/README.md:2`). The `packages/account` DeepSeek cloud-account sign-in
+  is one host credential, not a local account store/role model/per-local-user permission system.
+  Whole-UI role gating stays **feasible in-plugin and already shipped** as the binary
+  admin/ordinary `uiRoleGate`; arbitrary named roles remain the `docs/role-based-ui-gating.md` §2
+  work (≈1–2 days; presentation-only, the `/api` allow-list is the real boundary).
+- README / README.zh.md verified current (**0.3.32 / alpha.1 / 26 files 341 tests / wire 346 /
+  159-186-1**) — no edit needed because there was no new release or code change.
+  `docs/role-based-ui-gating.md` gets the 2026-12-25 log entry and refreshed header date.
+- **Conclusion: no new DSH version after 0.4.0-alpha.1 → no adaptation, no version bump, no npm
+  publish (`.env` token untouched). Docs-only commit.**
+
 ## 2026-12-24 (scheduled watch) — DSH 0.4.0-alpha.1 released (plus rc.5); adapted as dsh-login 0.3.32: workspace-environment follow guard, wire 346 (159/186/1); still no local multi-user/RBAC; published
 
 - Trigger: scheduled `0 12 * * *` Asia/Shanghai watch (ran `2026-12-24T04:00:00.011Z` / `12:00 +0800`).
