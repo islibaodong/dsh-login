@@ -137,6 +137,32 @@ export function collectIds(value: unknown): string[] {
   return []
 }
 
+/**
+ * Collect every {@link GUARDED_ID_FIELDS} id in a wire args record, at any depth.
+ *
+ * The depth matters: DSH names its Remote parameters, so ids rarely sit at the
+ * top level of `args`:
+ *
+ *     terminal/list    { sessionId }
+ *     session/prompt   { request: { sessionId, content } }
+ *     session/follow   { request: { address: { kind, sessionId } } }
+ *
+ * Scanning only the top level finds no id in the last two, and a call without
+ * ids passes the ownership check. Any ordinary user who knew a session id could
+ * then read, rename and prompt another user's session.
+ *
+ * A guarded field name inside unrelated nested data is checked as well: that can
+ * deny a call too many, never allow one too many.
+ *
+ * Shared by both guards (this file and seam/dispatch-guard.ts) so they cannot
+ * drift apart.
+ */
+export function guardedIds(args: unknown): string[] {
+  if (typeof args !== 'object' || args === null) return []
+  return Object.entries(args).flatMap(([key, value]) =>
+    (GUARDED_ID_FIELDS as readonly string[]).includes(key) ? collectIds(value) : guardedIds(value))
+}
+
 /** A forbidden Remote method, echoing the rejected endpoint. */
 function forbidden(namespace: string, method: string): Error {
   return Object.assign(new Error(`dsh-login: forbidden: ${namespace}.${method}`), { code: 'forbidden' })
@@ -164,12 +190,7 @@ export function wrapRemoteGateway<G extends RemoteGateway>(
 
   const ownershipGuarded = (user: GuardUser, request: RemoteInvokeRequest): boolean => {
     if (user.isAdmin) return true
-    for (const field of GUARDED_ID_FIELDS) {
-      for (const id of collectIds(request.args[field])) {
-        if (id !== '' && !owns(id)) return false
-      }
-    }
-    return true
+    return guardedIds(request.args).every(id => owns(id))
   }
 
   const refuse = (user: GuardUser | undefined, request: RemoteInvokeRequest): boolean =>

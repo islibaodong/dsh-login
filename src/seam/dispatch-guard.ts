@@ -53,7 +53,7 @@ import { extractSessionToken } from '../lib/auth.ts'
 import type { SessionStore } from '../state/session.ts'
 import type { OwnershipIndex } from '../state/ownership.ts'
 import { classifyWireMethod } from '../lib/api-filter.ts'
-import { collectIds, GUARDED_ID_FIELDS } from '../policy/remote-guard.ts'
+import { guardedIds } from '../policy/remote-guard.ts'
 import { probeOwnedSessionIds } from '../policy/bridge-list-filter.ts'
 import type { SessionListSource } from '../policy/bridge-list-filter.ts'
 
@@ -279,8 +279,9 @@ function shadowRpc(target: Record<string, unknown>, deps: DispatchGuardDeps, war
   const original = target.dispatchRpc as (this: unknown, ...args: unknown[]) => unknown
   const hadOwn = Object.prototype.hasOwnProperty.call(target, 'dispatchRpc')
   const warnedUnknown = new Set<string>()
-  const shadow = function dispatchRpc(this: unknown, ...args: unknown[]): unknown {
-    if (dispatchVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === 'deny') return deniedRpc()
+  // Async is safe here: the upstream dispatchRpc already returns a promise.
+  const shadow = async function dispatchRpc(this: unknown, ...args: unknown[]): Promise<unknown> {
+    if (await refreshedVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === 'deny') return deniedRpc()
     return original.apply(this, args)
   } as (this: unknown, ...args: unknown[]) => unknown
   target.dispatchRpc = shadow
@@ -299,7 +300,7 @@ function shadowStream(target: Record<string, unknown>, deps: DispatchGuardDeps, 
   // as a rejected promise, exactly like an upstream dispatch error would.
   const shadow = async function openWireStream(this: unknown, ...args: unknown[]): Promise<unknown> {
     const endpoint = args[0]
-    if (dispatchVerdict(endpoint, args[1], args[3], deps, warnedUnknown, warn) === 'deny') {
+    if (await refreshedVerdict(endpoint, args[1], args[3], deps, warnedUnknown, warn) === 'deny') {
       throw deniedStreamError(typeof endpoint === 'string' ? endpoint : 'stream')
     }
     const result = await original.apply(this, args)
@@ -314,6 +315,25 @@ function shadowStream(target: Record<string, unknown>, deps: DispatchGuardDeps, 
     if (hadOwn) target.openWireStream = original
     else delete target.openWireStream
   }
+}
+
+/**
+ * {@link dispatchVerdict}, with one ownership refresh before a denial.
+ *
+ * DSH creates subagent sessions itself, so no response passes through the bridge
+ * wall to record their owner. Until a session list links the child to its parent
+ * the index does not know it, and a user opening a subagent that just started
+ * would be denied. `probeOwnedSessionIds` records children of sessions the user
+ * already owns and nothing else, so a foreign id is still denied the second time.
+ *
+ * Only denials pay for the extra session list; allowed calls return at once.
+ */
+async function refreshedVerdict(...args: Parameters<typeof dispatchVerdict>): Promise<'deny' | 'pass'> {
+  const verdict = dispatchVerdict(...args)
+  const user = peerUser(args[2])
+  if (verdict === 'pass' || user === undefined) return verdict
+  await probeOwnedSessionIds(user.username, args[3].ownership, args[3].sessionSource())
+  return dispatchVerdict(...args)
 }
 
 /**
@@ -356,22 +376,6 @@ function dispatchVerdict(
 function readDispatchArgs(payload: unknown): unknown {
   if (typeof payload !== 'object' || payload === null) return undefined
   return (payload as { args?: unknown }).args
-}
-
-/**
- * Collect ids from a wire args record: every GUARDED_ID_FIELDS entry present
- * contributes its ids (collectIds' object branch stops at the first matching
- * key, so an args record carrying both a sessionId and a workspaceId must be
- * scanned per field to leave no id unchecked).
- */
-function guardedIds(args: unknown): string[] {
-  if (typeof args !== 'object' || args === null) return []
-  const ids: string[] = []
-  for (const [key, value] of Object.entries(args as Record<string, unknown>)) {
-    if (!(GUARDED_ID_FIELDS as readonly string[]).includes(key)) continue
-    for (const id of collectIds(value)) ids.push(id)
-  }
-  return ids
 }
 
 function wrapFollowSource(

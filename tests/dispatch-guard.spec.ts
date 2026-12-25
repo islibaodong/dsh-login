@@ -24,7 +24,7 @@ interface Harness {
   uninstalls: Array<() => void>
 }
 
-function harness(sessionSource?: () => undefined): Harness {
+function harness(sessionSource?: Parameters<typeof installDispatchShadows>[1]['sessionSource']): Harness {
   const store = new SessionStore(3600)
   const ownership = new OwnershipIndex(tmpFile())
   const browserPeer = { id: 'browser-peer', principal: { kind: 'owner' }, interactions: 'answer', signal: new AbortController().signal }
@@ -392,6 +392,51 @@ describe('dispatch guard regression coverage (issue #11)', () => {
     const result = await h.gateway.dispatchRpc('session/state', { args: { sessionId: 'alice-session', workspaceId: 'root-ws' } }, new AbortController().signal, peer)
     expect(result).toEqual(deniedRpc())
     expect(calls(h).dispatchCalls).toHaveLength(0)
+  })
+
+  // Every other test here passes `args: { sessionId }`; real session calls nest the id,
+  // which is how the ownership check went unnoticed as a no-op for them.
+  it('checks ids nested in args.request, the shape DSH puts on the wire', async () => {
+    const h = harness()
+    h.ownership.record('s-alice', 'alice')
+    h.ownership.record('s-bob', 'bob')
+    const { token } = h.store.create('alice', false)
+    const peer = h.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer
+    const signal = new AbortController().signal
+    const call = (endpoint: string, request: unknown): Promise<unknown> =>
+      h.gateway.dispatchRpc(endpoint, { args: { request } }, signal, peer)
+    for (const [endpoint, request] of [
+      ['session/prompt', (id: string) => ({ sessionId: id, content: [] })],
+      ['session/rename', (id: string) => ({ sessionId: id, title: 'x' })],
+      ['session/events', (id: string) => ({ address: { kind: 'session', sessionId: id } })],
+    ] as const) {
+      expect(await call(endpoint, request('s-bob'))).toEqual(deniedRpc())
+      expect(await call(endpoint, request('s-alice'))).toEqual({ ok: true, value: null })
+    }
+    const follow = (id: string): Promise<unknown> => h.gateway.openWireStream('session/follow',
+      { args: { request: { address: { kind: 'session', sessionId: id } } } }, null as never, peer, signal, undefined, undefined)
+    await expect(follow('s-bob')).rejects.toThrow(/forbidden stream/)
+    await expect(follow('s-alice')).resolves.toBeDefined()
+  })
+
+  // The children are only known to the session list, not to the ownership index.
+  it('admits a new subagent of an owned session, but not one of a foreign session', async () => {
+    const h = harness(() => ({
+      invoke: async () => ({ items: [
+        { sessionId: 's-child-a', parentSessionId: 's-alice' },
+        { sessionId: 's-child-b', parentSessionId: 's-bob' },
+      ] }),
+    }))
+    h.ownership.record('s-alice', 'alice')
+    h.ownership.record('s-bob', 'bob')
+    const { token } = h.store.create('alice', false)
+    const peer = h.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer
+    const events = (parentSessionId: string, childSessionId: string): Promise<unknown> => h.gateway.dispatchRpc('session/events',
+      { args: { request: { address: { kind: 'subagent', parentSessionId, childSessionId } } } }, new AbortController().signal, peer)
+    expect(await events('s-alice', 's-child-a')).toEqual({ ok: true, value: null })
+    // Naming an owned parent does not help to reach someone else's child.
+    expect(await events('s-alice', 's-child-b')).toEqual(deniedRpc())
+    expect(await events('s-bob', 's-child-b')).toEqual(deniedRpc())
   })
 
   it('collectIds reads scalar and nested id values', () => {
