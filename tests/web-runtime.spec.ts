@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { provideWebRuntime } from '../src/seam/web-runtime.ts'
+import * as WebRuntime from '../src/seam/web-runtime.ts'
+
+const { provideWebRuntime } = WebRuntime
 
 /**
  * Contract tests for the `webApp` provide dsh-login added in the
@@ -75,5 +77,35 @@ describe('provideWebRuntime webApp takeover (DSH 0.2.1-alpha.3)', () => {
     const { ctx } = fakeCtx({ host: '0.0.0.0', port: 13080 })
     provideWebRuntime(ctx, [])
     expect(webAppOf(ctx).getAdvertisedUrl()).toBe('http://127.0.0.1:13080')
+  })
+})
+
+describe('ensureWebApp fallback provider (native web-runtime stays enabled)', () => {
+  it('does NOT overwrite an existing native webApp service', () => {
+    const { ctx, provides } = fakeCtx({ host: '127.0.0.1', port: 13080 })
+    const nativeWebApp = { getAdvertisedUrl: () => 'http://native.example:3080' }
+    ctx.provide('webApp', nativeWebApp)
+    provides.length = 0
+    const fn = (WebRuntime as Record<string, unknown>).ensureWebApp as ((ctx: Context, hosts?: readonly string[]) => void) | undefined
+    expect(typeof fn).toBe('function')
+    fn!(ctx, [])
+    expect(ctx.get('webApp')).toBe(nativeWebApp)
+    expect(provides).toEqual([])
+  })
+
+  it('provides only webApp (not webRuntime) when webApp is absent, and never throws when provide throws', () => {
+    const { ctx, provides } = fakeCtx({ host: '127.0.0.1', port: 13080 })
+    const fn = (WebRuntime as Record<string, unknown>).ensureWebApp as (ctx: Context, hosts?: readonly string[]) => void
+    fn(ctx, [])
+    expect(provides.map(p => p.name)).toEqual(['webApp'])
+    expect(webAppOf(ctx).getAdvertisedUrl()).toBe('http://127.0.0.1:13080')
+
+    const hostile = {
+      get: () => undefined,
+      provide: () => { throw new Error('service already provided') },
+      webServer: { host: '127.0.0.1', port: 13080 },
+      logger: { warn: () => {} },
+    } as unknown as Context
+    expect(() => fn(hostile, [])).not.toThrow()
   })
 })

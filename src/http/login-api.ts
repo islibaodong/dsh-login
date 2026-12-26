@@ -12,7 +12,7 @@
 import type { ServerResponse, IncomingMessage } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { SessionStore } from '../state/session.ts'
-import type { UserStore } from '../state/users.ts'
+import { CredentialStorageError, UsersAlreadyExistError, type UserStore } from '../state/users.ts'
 import type { TrustedHosts } from '../state/hosts.ts'
 import { readBody, sendJson } from '../lib/http-json.ts'
 import { buildCookieHeader, buildClearCookieHeader, extractSessionToken } from '../lib/auth.ts'
@@ -74,11 +74,24 @@ export function createLoginHandler(deps: LoginDeps): WebRoute['handler'] {
       sendJson(res, 400, { error: 'bad request' })
       return
     }
-    if (await deps.users.isEmpty()) {
+    let isEmpty: boolean
+    try {
+      isEmpty = await deps.users.isEmpty()
+    } catch {
+      sendJson(res, 503, { error: 'user store unavailable' })
+      return
+    }
+    if (isEmpty) {
       sendJson(res, 500, { error: 'no users configured' })
       return
     }
-    const record = await deps.users.verify(creds.username, creds.password)
+    let record
+    try {
+      record = await deps.users.verify(creds.username, creds.password)
+    } catch {
+      sendJson(res, 503, { error: 'user store unavailable' })
+      return
+    }
     if (record === undefined) {
       sendJson(res, 401, { error: 'invalid credentials' })
       return
@@ -139,8 +152,16 @@ export function createLogoutRedirectHandler(store: SessionStore): WebRoute['hand
  */
 export function createSetupHandler(deps: LoginDeps): WebRoute['handler'] {
   return async (req: IncomingMessage, res: ServerResponse) => {
-    // Security gate: only allow setup while the user store is empty.
-    if (!(await deps.users.isEmpty())) {
+    // Security gate: only allow setup while the user store is verifiably empty.
+    // A store read/parse failure fails CLOSED (503), never into first-time setup.
+    let isEmpty: boolean
+    try {
+      isEmpty = await deps.users.isEmpty()
+    } catch {
+      sendJson(res, 503, { error: 'user store unavailable' })
+      return
+    }
+    if (!isEmpty) {
       sendJson(res, 403, { error: 'users already exist' })
       return
     }
@@ -151,10 +172,16 @@ export function createSetupHandler(deps: LoginDeps): WebRoute['handler'] {
     }
     let record
     try {
-      // First account is always the forced admin.
-      record = await deps.users.create(creds.username, creds.password, true)
-    } catch {
-      sendJson(res, 400, { error: 'bad request' })
+      // First account is always the forced admin; emptiness re-checked in lock.
+      record = await deps.users.createFirstAdmin(creds.username, creds.password)
+    } catch (error) {
+      if (error instanceof UsersAlreadyExistError) {
+        sendJson(res, 403, { error: 'users already exist' })
+      } else if (error instanceof CredentialStorageError) {
+        sendJson(res, 503, { error: 'user store unavailable' })
+      } else {
+        sendJson(res, 400, { error: 'bad request' })
+      }
       return
     }
     // First-time setup both creates the forced-admin account and signs it

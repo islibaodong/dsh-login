@@ -90,10 +90,8 @@ async function setupAdmin(port: number, password: string): Promise<string> {
 
 describe('dsh-login plugin (full composition)', () => {
   it('provides webApp (getAdvertisedUrl) so the alpha.3 harness-dev-context row injects', { timeout: 60_000 }, async () => {
-    // DSH 0.2.1-alpha.3: dsh-login disables the web-runtime row, which was
-    // the only provider of `webApp`; the new harness-dev-context row reads
-    // `webApp.getAdvertisedUrl()`. Boot the real composition and check the
-    // service exists with the canonical loopback origin of the bound server.
+    // Even in a minimal composition without web-runtime, dsh-login ensures
+    // `webApp.getAdvertisedUrl()` exists as a fallback for harness-dev-context.
     const { ctx, port } = await loadComposition()
     expect(ctx.webApp).toBeDefined()
     expect(ctx.webApp.getAdvertisedUrl()).toBe(`http://127.0.0.1:${String(port)}`)
@@ -104,6 +102,11 @@ describe('dsh-login plugin (full composition)', () => {
     const res = await request(port, '/')
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/login')
+  })
+
+  it('never claims the fallback seat on webServer', { timeout: 60_000 }, async () => {
+    const { ctx } = await loadComposition()
+    expect((ctx.webServer as unknown as { fallback?: unknown }).fallback).toBeUndefined()
   })
 
   it('shows the setup form at /login while no user exists', { timeout: 60_000 }, async () => {
@@ -185,17 +188,14 @@ describe('dsh-login plugin (full composition)', () => {
 
   it('no longer mounts an /api takeover (option A: upstream connection owns /api)', { timeout: 60_000 }, async () => {
     const { port } = await loadComposition()
-    const cookie = await setupAdmin(port, 's3cret')
-
-    // Under option A (DSH ≥ 0.1.5-alpha.1) dsh-login does not claim the /api
-    // prefix — the native `connection` row does. In this test composition there
-    // is no connection row either, so a POST to /api reaches the gateway
-    // fallback, which answers 405 (fallback-only semantics). A 405 (rather than
-    // the old takeover's 404 api===undefined arm) proves no duplicate /api
-    // prefix route is mounted here.
+    await setupAdmin(port, 's3cret')
+    const cookie = (await postJson(port, '/api/auth/login', { username: 'root', password: 's3cret' })).headers.get('set-cookie')!.split(';')[0]!
+    expect(cookie.length).toBeGreaterThan(0)
+    void cookie
     const anon = await request(port, '/api/sessions.list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-    expect(anon.status).toBe(405)
+    // dsh-login's page gate never answers /api and never claims the fallback seat.
+    expect(anon.status).toBe(404)
     const authed = await request(port, '/api/sessions.list', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' })
-    expect(authed.status).toBe(405)
+    expect(authed.status).toBe(404)
   })
 })

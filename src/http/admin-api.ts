@@ -252,9 +252,21 @@ export function createAdminRoutes(deps: AdminDeps): WebRoute[] {
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' })
     const body = await readJsonObject(req)
     if (body === null || typeof body.enabled !== 'boolean') return sendJson(res, 400, { error: 'bad request' })
-    remoteSetting.set(body.enabled)
+    // Apply before persisting: if applying throws, never persist an untested
+    // flag and never let the rejection escape the route handler.
     let applied: CompatApplyResult = 'skipped'
-    if (deps.onRemoteWebUiApply !== undefined) applied = await deps.onRemoteWebUiApply(body.enabled)
+    if (deps.onRemoteWebUiApply !== undefined) {
+      try {
+        applied = await deps.onRemoteWebUiApply(body.enabled)
+      } catch {
+        return sendJson(res, 503, { ok: false, error: 'failed to apply remote-web-ui compatibility setting' })
+      }
+    }
+    try {
+      remoteSetting.set(body.enabled)
+    } catch {
+      return sendJson(res, 503, { ok: false, error: 'failed to persist remote-web-ui compatibility setting' })
+    }
     return sendJson(res, 200, { ok: true, enabled: remoteSetting.get(), applied })
   } }
 

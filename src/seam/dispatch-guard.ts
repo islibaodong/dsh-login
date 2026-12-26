@@ -199,11 +199,63 @@ export function installAdmitShadow(
     }
     return isBrowser ? { rejection: 401 } : admission
   } as (this: unknown, request: IncomingMessage) => AdmitResult
-  target.admit = shadow
+  return replaceMethod(target, 'admit', original, shadow, hadOwnAdmit, warn)
+}
+
+/**
+ * Shadow a method property without ever throwing on frozen/non-configurable
+ * host surfaces: try plain assignment first, then defineProperty (covers
+ * writable:false + configurable:true getters), and if both fail warn and
+ * return a no-op disposer instead of aborting plugin startup.
+ */
+function replaceMethod(
+  target: Record<string, unknown>,
+  key: string,
+  original: unknown,
+  shadow: unknown,
+  hadOwn: boolean,
+  warn: (message: string) => void,
+): () => void {
+  let installed = false
+  try {
+    target[key] = shadow
+    installed = target[key] === shadow
+  } catch {
+    installed = false
+  }
+  if (!installed) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(target, key)
+      Object.defineProperty(target, key, {
+        value: shadow,
+        configurable: descriptor?.configurable ?? true,
+        enumerable: descriptor?.enumerable ?? true,
+        writable: descriptor?.writable ?? true,
+      })
+      installed = target[key] === shadow
+    } catch {
+      installed = false
+    }
+  }
+  if (!installed) {
+    warn(`dsh-login: stream guard could not shadow ${key} — property is not writable/configurable; channel left unguarded`)
+    return () => {}
+  }
   return () => {
-    if (target.admit !== shadow) return
-    if (hadOwnAdmit) target.admit = original
-    else delete target.admit
+    try {
+      if (target[key] !== shadow) return
+      if (hadOwn) {
+        try {
+          target[key] = original
+        } catch {
+          Object.defineProperty(target, key, { value: original, configurable: true, writable: true })
+        }
+      } else {
+        delete target[key]
+      }
+    } catch {
+      // Teardown must never throw.
+    }
   }
 }
 
@@ -283,12 +335,7 @@ function shadowRpc(target: Record<string, unknown>, deps: DispatchGuardDeps, war
     if (dispatchVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === 'deny') return deniedRpc()
     return original.apply(this, args)
   } as (this: unknown, ...args: unknown[]) => unknown
-  target.dispatchRpc = shadow
-  return () => {
-    if (target.dispatchRpc !== shadow) return
-    if (hadOwn) target.dispatchRpc = original
-    else delete target.dispatchRpc
-  }
+  return replaceMethod(target, 'dispatchRpc', original, shadow, hadOwn, warn)
 }
 
 function shadowStream(target: Record<string, unknown>, deps: DispatchGuardDeps, warn: (message: string) => void): () => void {
@@ -308,12 +355,7 @@ function shadowStream(target: Record<string, unknown>, deps: DispatchGuardDeps, 
     }
     return result
   }
-  target.openWireStream = shadow
-  return () => {
-    if (target.openWireStream !== shadow) return
-    if (hadOwn) target.openWireStream = original
-    else delete target.openWireStream
-  }
+  return replaceMethod(target, 'openWireStream', original, shadow, hadOwn, warn)
 }
 
 /**

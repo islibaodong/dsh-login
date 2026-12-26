@@ -129,10 +129,18 @@ function isHttpUrl(value: string): boolean {
 export async function applyWithRetry(compat: RemoteWebUiCompat, enabled: boolean, publicBaseUrl?: string, attempts = 60, delayMs = 250): Promise<CompatApplyResult> {
   let last: CompatApplyResult = 'unregistered'
   for (let i = 0; i < attempts; i++) {
-    const result = await compat.apply(enabled, publicBaseUrl)
+    let result: CompatApplyResult
+    try {
+      result = await compat.apply(enabled, publicBaseUrl)
+    } catch {
+      // Compat is strictly optional: a settings failure (e.g. namespace not
+      // registered or storage I/O error) must never reject into an unhandled
+      // promise (DSH's installFailLoud would exit(1) the whole host).
+      result = 'unregistered'
+    }
     if (result === 'ok') return 'ok'
     last = result
-    await new Promise<void>(resolve => setTimeout(resolve, delayMs))
+    if (i < attempts - 1) await new Promise<void>(resolve => setTimeout(resolve, delayMs))
   }
   return last
 }

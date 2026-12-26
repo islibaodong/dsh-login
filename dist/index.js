@@ -1,25 +1,954 @@
 // src/index.ts
-import { join as join4 } from "node:path";
-import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import { join as join5 } from "node:path";
+
+// ../deepseek-harness/vendor/cosmokit/src/misc.ts
+function isNullable(value) {
+  return value === null || value === void 0;
+}
+function isPlainObject(data) {
+  return data && typeof data === "object" && !Array.isArray(data);
+}
+function filterKeys(object, filter) {
+  return Object.fromEntries(Object.entries(object).filter(([key, value]) => filter(key, value)));
+}
+function mapValues(object, transform) {
+  return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, transform(value, key)]));
+}
+function pick(source, keys, forced) {
+  if (!keys) return { ...source };
+  const result = {};
+  for (const key of keys) {
+    if (forced || source[key] !== void 0) result[key] = source[key];
+  }
+  return result;
+}
+
+// ../deepseek-harness/vendor/cosmokit/src/volatile.ts
+var write = /* @__PURE__ */ Symbol.for("cosmokit.volatile.write");
+function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
+  if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
+  if (value === null || typeof value !== "object") return value;
+  if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
+    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+      throw new TypeError("volatile config objects must be plain objects or arrays");
+    }
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
+  } finally {
+    ancestors.delete(value);
+  }
+}
+function createVolatile(value) {
+  let current = snapshot(value);
+  return Object.freeze({
+    get: () => current,
+    [write]: (value2) => {
+      current = value2;
+    }
+  });
+}
+function isVolatile(value) {
+  return typeof value === "object" && value !== null && write in value;
+}
+
+// ../deepseek-harness/vendor/cosmokit/src/types.ts
+function is(type, value) {
+  if (arguments.length === 1) return (value2) => is(type, value2);
+  return type in globalThis && value instanceof globalThis[type] || Object.prototype.toString.call(value).slice(8, -1) === type;
+}
+function isArrayBufferLike(value) {
+  return is("ArrayBuffer", value) || is("SharedArrayBuffer", value);
+}
+function isArrayBufferSource(value) {
+  return isArrayBufferLike(value) || ArrayBuffer.isView(value);
+}
+var Binary;
+((Binary2) => {
+  Binary2.is = isArrayBufferLike;
+  Binary2.isSource = isArrayBufferSource;
+  function fromSource(source) {
+    if (ArrayBuffer.isView(source)) {
+      return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+    } else {
+      return source;
+    }
+  }
+  Binary2.fromSource = fromSource;
+  function toBase64(source) {
+    source = fromSource(source);
+    if (typeof Buffer !== "undefined") {
+      return Buffer.from(source).toString("base64");
+    }
+    let binary = "";
+    const bytes = new Uint8Array(source);
+    for (let i = 0; i < bytes.byteLength; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+  Binary2.toBase64 = toBase64;
+  function fromBase64(source) {
+    if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "base64"));
+    return Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+  }
+  Binary2.fromBase64 = fromBase64;
+  function toHex(source) {
+    source = fromSource(source);
+    if (typeof Buffer !== "undefined") return Buffer.from(source).toString("hex");
+    return Array.from(new Uint8Array(source), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  Binary2.toHex = toHex;
+  function fromHex(source) {
+    if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "hex"));
+    const hex = source.length % 2 === 0 ? source : source.slice(0, source.length - 1);
+    const buffer = [];
+    for (let i = 0; i < hex.length; i += 2) {
+      buffer.push(parseInt(`${hex[i]}${hex[i + 1]}`, 16));
+    }
+    return Uint8Array.from(buffer).buffer;
+  }
+  Binary2.fromHex = fromHex;
+})(Binary || (Binary = {}));
+var base64ToArrayBuffer = Binary.fromBase64;
+var arrayBufferToBase64 = Binary.toBase64;
+var hexToArrayBuffer = Binary.fromHex;
+var arrayBufferToHex = Binary.toHex;
+function clone(source, refs = /* @__PURE__ */ new Map()) {
+  if (!source || typeof source !== "object") return source;
+  if (is("Date", source)) return new Date(source.valueOf());
+  if (is("RegExp", source)) return new RegExp(source.source, source.flags);
+  if (isArrayBufferLike(source)) return source.slice(0);
+  if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+  const cached = refs.get(source);
+  if (cached) return cached;
+  if (Array.isArray(source)) {
+    const result2 = [];
+    refs.set(source, result2);
+    source.forEach((value, index) => {
+      result2[index] = Reflect.apply(clone, null, [value, refs]);
+    });
+    return result2;
+  }
+  const result = Object.create(Object.getPrototypeOf(source));
+  refs.set(source, result);
+  for (const key of Reflect.ownKeys(source)) {
+    const descriptor = { ...Reflect.getOwnPropertyDescriptor(source, key) };
+    if ("value" in descriptor) {
+      descriptor.value = Reflect.apply(clone, null, [descriptor.value, refs]);
+    }
+    Reflect.defineProperty(result, key, descriptor);
+  }
+  return result;
+}
+function deepEqual(a, b, strict) {
+  const ancestors = /* @__PURE__ */ new Set();
+  function compare(a2, b2) {
+    if (a2 === b2) return true;
+    if (isVolatile(a2) || isVolatile(b2)) return isVolatile(a2) && isVolatile(b2);
+    if (!strict && isNullable(a2) && isNullable(b2)) return true;
+    if (typeof a2 !== typeof b2 || typeof a2 !== "object" || !a2 || !b2) return false;
+    if (ancestors.has(a2)) return false;
+    function check(test, then) {
+      return test(a2) ? test(b2) ? then(a2, b2) : false : test(b2) ? false : void 0;
+    }
+    ancestors.add(a2);
+    try {
+      return check(Array.isArray, (a3, b3) => {
+        if (a3.length !== b3.length) return false;
+        for (let index = 0; index < a3.length; index++) {
+          if (!compare(a3[index], b3[index])) return false;
+        }
+        return true;
+      }) ?? check(is("Date"), (a3, b3) => a3.valueOf() === b3.valueOf()) ?? check(is("URL"), (a3, b3) => a3.href === b3.href) ?? check(is("RegExp"), (a3, b3) => a3.source === b3.source && a3.flags === b3.flags) ?? check(isArrayBufferLike, (a3, b3) => {
+        if (a3.byteLength !== b3.byteLength) return false;
+        const viewA = new Uint8Array(a3);
+        const viewB = new Uint8Array(b3);
+        for (let i = 0; i < viewA.length; i++) {
+          if (viewA[i] !== viewB[i]) return false;
+        }
+        return true;
+      }) ?? ((!strict || [a2, b2].every((value) => Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) && Object.keys({ ...a2, ...b2 }).every((key) => compare(a2[key], b2[key])));
+    } finally {
+      ancestors.delete(a2);
+    }
+  }
+  return compare(a, b);
+}
+
+// ../deepseek-harness/vendor/cosmokit/src/time.ts
+var Time;
+((Time2) => {
+  Time2.millisecond = 1;
+  Time2.second = 1e3;
+  Time2.minute = Time2.second * 60;
+  Time2.hour = Time2.minute * 60;
+  Time2.day = Time2.hour * 24;
+  Time2.week = Time2.day * 7;
+  let timezoneOffset = (/* @__PURE__ */ new Date()).getTimezoneOffset();
+  function setTimezoneOffset(offset) {
+    timezoneOffset = offset;
+  }
+  Time2.setTimezoneOffset = setTimezoneOffset;
+  function getTimezoneOffset() {
+    return timezoneOffset;
+  }
+  Time2.getTimezoneOffset = getTimezoneOffset;
+  function getDateNumber(date2 = /* @__PURE__ */ new Date(), offset) {
+    if (typeof date2 === "number") date2 = new Date(date2);
+    if (offset === void 0) offset = timezoneOffset;
+    return Math.floor((date2.valueOf() / Time2.minute - offset) / 1440);
+  }
+  Time2.getDateNumber = getDateNumber;
+  function fromDateNumber(value, offset) {
+    const date2 = new Date(value * Time2.day);
+    if (offset === void 0) offset = timezoneOffset;
+    return new Date(+date2 + offset * Time2.minute);
+  }
+  Time2.fromDateNumber = fromDateNumber;
+  const numeric = /\d+(?:\.\d+)?/.source;
+  const timeRegExp = new RegExp(`^${[
+    "w(?:eek(?:s)?)?",
+    "d(?:ay(?:s)?)?",
+    "h(?:our(?:s)?)?",
+    "m(?:in(?:ute)?(?:s)?)?",
+    "s(?:ec(?:ond)?(?:s)?)?"
+  ].map((unit) => `(${numeric}${unit})?`).join("")}$`);
+  function parseTime(source) {
+    const capture = timeRegExp.exec(source);
+    if (!capture) return 0;
+    return (parseFloat(capture[1]) * Time2.week || 0) + (parseFloat(capture[2]) * Time2.day || 0) + (parseFloat(capture[3]) * Time2.hour || 0) + (parseFloat(capture[4]) * Time2.minute || 0) + (parseFloat(capture[5]) * Time2.second || 0);
+  }
+  Time2.parseTime = parseTime;
+  function parseDate(date2) {
+    const parsed = parseTime(date2);
+    if (parsed) {
+      date2 = Date.now() + parsed;
+    } else if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(date2)) {
+      date2 = `${(/* @__PURE__ */ new Date()).toLocaleDateString()}-${date2}`;
+    } else if (/^\d{1,2}-\d{1,2}-\d{1,2}(:\d{1,2}){1,2}$/.test(date2)) {
+      date2 = `${(/* @__PURE__ */ new Date()).getFullYear()}-${date2}`;
+    }
+    return date2 ? new Date(date2) : /* @__PURE__ */ new Date();
+  }
+  Time2.parseDate = parseDate;
+  function format(ms) {
+    const abs = Math.abs(ms);
+    if (abs >= Time2.day - Time2.hour / 2) {
+      return Math.round(ms / Time2.day) + "d";
+    } else if (abs >= Time2.hour - Time2.minute / 2) {
+      return Math.round(ms / Time2.hour) + "h";
+    } else if (abs >= Time2.minute - Time2.second / 2) {
+      return Math.round(ms / Time2.minute) + "m";
+    } else if (abs >= Time2.second) {
+      return Math.round(ms / Time2.second) + "s";
+    }
+    return ms + "ms";
+  }
+  Time2.format = format;
+  function toDigits(source, length = 2) {
+    return source.toString().padStart(length, "0");
+  }
+  Time2.toDigits = toDigits;
+  function template(template2, time = /* @__PURE__ */ new Date()) {
+    return template2.replace("yyyy", time.getFullYear().toString()).replace("yy", time.getFullYear().toString().slice(2)).replace("MM", toDigits(time.getMonth() + 1)).replace("dd", toDigits(time.getDate())).replace("hh", toDigits(time.getHours())).replace("mm", toDigits(time.getMinutes())).replace("ss", toDigits(time.getSeconds())).replace("SSS", toDigits(time.getMilliseconds(), 3));
+  }
+  Time2.template = template;
+})(Time || (Time = {}));
+
+// ../deepseek-harness/vendor/schemastery/src/index.ts
+var kSchema = /* @__PURE__ */ Symbol.for("schemastery");
+var kValidationError = /* @__PURE__ */ Symbol.for("ValidationError");
+globalThis.__schemastery_index__ ??= 0;
+globalThis.__schemastery_refs__ = void 0;
+var ValidationError = class extends TypeError {
+  constructor(message, options) {
+    let prefix = "$";
+    for (const segment of options.path || []) {
+      if (typeof segment === "string") {
+        prefix += "." + segment;
+      } else if (typeof segment === "number") {
+        prefix += "[" + segment + "]";
+      } else if (typeof segment === "symbol") {
+        prefix += `[Symbol(${segment.toString()})]`;
+      }
+    }
+    if (prefix.startsWith(".")) prefix = prefix.slice(1);
+    super((prefix === "$" ? "" : `${prefix} `) + message);
+    this.options = options;
+  }
+  options;
+  name = "ValidationError";
+  static is(error) {
+    return !!error?.[kValidationError];
+  }
+};
+Object.defineProperty(ValidationError.prototype, kValidationError, {
+  value: true
+});
+var Schema = function(options) {
+  const schema = function(data, options2 = {}) {
+    return Schema.resolve(data, schema, options2)[0];
+  };
+  if (options.refs) {
+    const refs = mapValues(options.refs, (options2) => new Schema(options2));
+    const getRef = (uid) => refs[uid];
+    for (const key in refs) {
+      const options2 = refs[key];
+      options2.sKey = getRef(options2.sKey);
+      options2.inner = getRef(options2.inner);
+      options2.list = options2.list && options2.list.map(getRef);
+      options2.dict = options2.dict && mapValues(options2.dict, getRef);
+    }
+    return refs[options.uid];
+  }
+  Object.assign(schema, options);
+  if (typeof schema.callback === "string") {
+    try {
+      schema.callback = new Function("return " + schema.callback)();
+    } catch {
+    }
+  }
+  Object.defineProperty(schema, "uid", { value: globalThis.__schemastery_index__++ });
+  Object.setPrototypeOf(schema, Schema.prototype);
+  schema.meta ||= {};
+  schema.toString = schema.toString.bind(schema);
+  return schema;
+};
+Schema.prototype = Object.create(Function.prototype);
+Schema.prototype[kSchema] = true;
+Object.defineProperty(Schema.prototype, "~standard", {
+  get() {
+    return {
+      version: 1,
+      vendor: "schemastery",
+      validate: (value) => {
+        try {
+          return { value: Schema.resolve(value, this, {})[0] };
+        } catch (error) {
+          if (ValidationError.is(error)) {
+            return { issues: [{ message: error.message, path: error.options.path }] };
+          }
+          throw error;
+        }
+      }
+    };
+  }
+});
+Schema.ValidationError = ValidationError;
+Schema.prototype.toJSON = function toJSON() {
+  if (globalThis.__schemastery_refs__) {
+    globalThis.__schemastery_refs__[this.uid] ??= JSON.parse(JSON.stringify({ ...this }));
+    return this.uid;
+  }
+  globalThis.__schemastery_refs__ = { [this.uid]: { ...this } };
+  globalThis.__schemastery_refs__[this.uid] = JSON.parse(JSON.stringify({ ...this }));
+  const result = { uid: this.uid, refs: globalThis.__schemastery_refs__ };
+  globalThis.__schemastery_refs__ = void 0;
+  return result;
+};
+Schema.prototype.set = function set(key, value) {
+  this.dict[key] = value;
+  return this;
+};
+Schema.prototype.push = function push(value) {
+  this.list.push(value);
+  return this;
+};
+function mergeDesc(original, messages) {
+  const result = typeof original === "string" ? { "": original } : { ...original };
+  for (const locale in messages) {
+    const value = messages[locale];
+    if (value?.$description || value?.$desc) {
+      result[locale] = value.$description || value.$desc;
+    } else if (typeof value === "string") {
+      result[locale] = value;
+    }
+  }
+  return result;
+}
+function getInner(value) {
+  return value?.$value ?? value?.$inner;
+}
+function extractKeys(data) {
+  return filterKeys(data ?? {}, (key) => !key.startsWith("$"));
+}
+Schema.prototype.i18n = function i18n(messages) {
+  const schema = Schema(this);
+  const desc = mergeDesc(schema.meta.description, messages);
+  if (Object.keys(desc).length) schema.meta.description = desc;
+  if (schema.dict) {
+    schema.dict = mapValues(schema.dict, (inner, key) => {
+      return inner.i18n(mapValues(messages, (data) => getInner(data)?.[key] ?? data?.[key]));
+    });
+  }
+  if (schema.list) {
+    schema.list = schema.list.map((inner, index) => {
+      return inner.i18n(mapValues(messages, (data = {}) => {
+        if (Array.isArray(getInner(data))) return getInner(data)[index];
+        if (Array.isArray(data)) return data[index];
+        return extractKeys(data);
+      }));
+    });
+  }
+  if (schema.inner) {
+    schema.inner = schema.inner.i18n(mapValues(messages, (data) => {
+      if (getInner(data)) return getInner(data);
+      return extractKeys(data);
+    }));
+  }
+  if (schema.sKey) {
+    schema.sKey = schema.sKey.i18n(mapValues(messages, (data) => data?.$key));
+  }
+  return schema;
+};
+Schema.prototype.extra = function extra(key, value) {
+  const schema = Schema(this);
+  schema.meta = { ...schema.meta, [key]: value };
+  return schema;
+};
+for (const key of ["required", "disabled", "collapse", "hidden", "loose"]) {
+  Object.assign(Schema.prototype, {
+    [key](value = true) {
+      const schema = Schema(this);
+      schema.meta = { ...schema.meta, [key]: value };
+      return schema;
+    }
+  });
+}
+Schema.prototype.deprecated = function deprecated() {
+  const schema = Schema(this);
+  schema.meta.badges ||= [];
+  schema.meta.badges.push({ text: "deprecated", type: "danger" });
+  return schema;
+};
+Schema.prototype.experimental = function experimental() {
+  const schema = Schema(this);
+  schema.meta.badges ||= [];
+  schema.meta.badges.push({ text: "experimental", type: "warning" });
+  return schema;
+};
+Schema.prototype.pattern = function pattern(regexp) {
+  const schema = Schema(this);
+  const pattern2 = pick(regexp, ["source", "flags"]);
+  schema.meta = { ...schema.meta, pattern: pattern2 };
+  return schema;
+};
+Schema.prototype.simplify = function simplify(value) {
+  if (isVolatile(value)) value = value.get();
+  if (deepEqual(value, this.meta.default, this.type === "dict")) return null;
+  if (isNullable(value)) return value;
+  if (this.type === "object" || this.type === "dict") {
+    const result = {};
+    for (const key in value) {
+      const schema = this.type === "object" ? this.dict[key] : this.inner;
+      const item = schema?.simplify(value[key]);
+      if (this.type === "dict" || !isNullable(item)) result[key] = item;
+    }
+    if (deepEqual(result, this.meta.default, this.type === "dict")) return null;
+    return result;
+  } else if (this.type === "array" || this.type === "tuple") {
+    const result = [];
+    value.forEach((value2, index) => {
+      const schema = this.type === "array" ? this.inner : this.list[index];
+      const item = schema ? schema.simplify(value2) : value2;
+      result.push(item);
+    });
+    return result;
+  } else if (this.type === "intersect") {
+    const result = {};
+    for (const item of this.list) {
+      Object.assign(result, item.simplify(value));
+    }
+    return result;
+  } else if (this.type === "union") {
+    for (const schema of this.list) {
+      try {
+        Schema.resolve(value, schema, {});
+        return schema.simplify(value);
+      } catch {
+      }
+    }
+  }
+  return value;
+};
+Schema.prototype.toString = function toString(inline) {
+  return formatters[this.type]?.(this, inline) ?? `Schema<${this.type}>`;
+};
+Schema.prototype.role = function role(role, extra2) {
+  const schema = Schema(this);
+  schema.meta = { ...schema.meta, role, extra: extra2 };
+  return schema;
+};
+for (const key of ["default", "link", "comment", "description", "max", "min", "step"]) {
+  Object.assign(Schema.prototype, {
+    [key](value) {
+      const schema = Schema(this);
+      schema.meta = { ...schema.meta, [key]: value };
+      return schema;
+    }
+  });
+}
+Schema.prototype.volatile = function volatile() {
+  if (this.meta.volatile) throw new TypeError("volatile schema is already wrapped");
+  return this.extra("volatile", true);
+};
+var resolvers = {};
+var checkedVolatile = /* @__PURE__ */ Symbol("checked-volatile-schema");
+function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @__PURE__ */ new Map()) {
+  const states = seen.get(schema) ?? /* @__PURE__ */ new Set();
+  if (states.has(blocked)) return;
+  states.add(blocked);
+  seen.set(schema, states);
+  if (schema.meta?.volatile && blocked) {
+    throw new ValidationError("volatile fields require a fixed object path without an enclosing volatile field", { path });
+  }
+  const nested = blocked || !!schema.meta?.volatile;
+  if (schema.dict) {
+    for (const [key, child] of Object.entries(schema.dict)) validateVolatileSchema(child, [...path, key], nested, seen);
+  }
+  if (schema.sKey) validateVolatileSchema(schema.sKey, [...path, "<key>"], true, seen);
+  if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) {
+    validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
+  }
+  if (schema.list) {
+    for (let index = 0; index < schema.list.length; index++) {
+      validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
+    }
+  }
+}
+Schema.extend = function extend(type, resolve3) {
+  resolvers[type] = resolve3;
+};
+Schema.resolve = function resolve(data, schema, options = {}, strict = false) {
+  if (!schema) return [data];
+  if (!options[checkedVolatile]) {
+    validateVolatileSchema(schema, options.path);
+    options = { ...options, [checkedVolatile]: true };
+  }
+  if (schema.meta?.volatile) {
+    const inner = Schema(schema);
+    inner.meta = { ...schema.meta, volatile: false };
+    const [value, adapted] = Schema.resolve(data, inner, options, strict);
+    try {
+      return [createVolatile(value), adapted];
+    } catch (error) {
+      throw new ValidationError(error instanceof Error ? error.message : String(error), options);
+    }
+  }
+  if (options.ignore?.(data, schema)) return [data];
+  if (isNullable(data) && schema.type !== "lazy") {
+    if (schema.meta.required) throw new ValidationError(`missing required value`, options);
+    let current = schema;
+    let fallback = schema.meta.default;
+    while (current?.type === "intersect" && isNullable(fallback)) {
+      current = current.list[0];
+      fallback = current?.meta.default;
+    }
+    if (isNullable(fallback)) return [data];
+    data = clone(fallback);
+  }
+  const callback = resolvers[schema.type];
+  if (!callback) throw new ValidationError(`unsupported type "${schema.type}"`, options);
+  try {
+    return callback(data, schema, options, strict);
+  } catch (error) {
+    if (!schema.meta.loose) throw error;
+    return [schema.meta.default];
+  }
+};
+Schema.from = function from(source) {
+  if (isNullable(source)) {
+    return Schema.any();
+  } else if (["string", "number", "boolean"].includes(typeof source)) {
+    return Schema.const(source).required();
+  } else if (source[kSchema]) {
+    return source;
+  } else if (typeof source === "function") {
+    switch (source) {
+      case String:
+        return Schema.string().required();
+      case Number:
+        return Schema.number().required();
+      case Boolean:
+        return Schema.boolean().required();
+      case Function:
+        return Schema.function().required();
+      default:
+        return Schema.is(source).required();
+    }
+  } else {
+    throw new TypeError(`cannot infer schema from ${source}`);
+  }
+};
+Schema.lazy = function lazy(builder) {
+  const toJSON2 = () => {
+    if (!schema.inner[kSchema]) {
+      schema.inner = schema.builder();
+      schema.inner.meta = { ...schema.meta, ...schema.inner.meta };
+    }
+    return schema.inner.toJSON();
+  };
+  const schema = new Schema({ type: "lazy", builder, inner: { toJSON: toJSON2 } });
+  return schema;
+};
+Schema.natural = function natural() {
+  return Schema.number().step(1).min(0);
+};
+Schema.percent = function percent() {
+  return Schema.number().step(0.01).min(0).max(1).role("slider");
+};
+Schema.date = function date() {
+  return Schema.union([
+    Schema.is(Date),
+    Schema.transform(Schema.string().role("datetime"), (value, options) => {
+      const date2 = new Date(value);
+      if (isNaN(+date2)) throw new ValidationError(`invalid date "${value}"`, options);
+      return date2;
+    }, true)
+  ]);
+};
+Schema.regExp = function regExp(flag = "") {
+  return Schema.union([
+    Schema.is(RegExp),
+    Schema.transform(Schema.string().role("regexp", { flag }), (value, options) => {
+      try {
+        return new RegExp(value, flag);
+      } catch (e) {
+        throw new ValidationError(e.message, options);
+      }
+    }, true)
+  ]);
+};
+Schema.arrayBuffer = function arrayBuffer(encoding) {
+  return Schema.union([
+    Schema.is(ArrayBuffer),
+    Schema.is(SharedArrayBuffer),
+    Schema.transform(Schema.any(), (value, options) => {
+      if (Binary.isSource(value)) return Binary.fromSource(value);
+      throw new ValidationError(`expected ArrayBufferSource but got ${value}`, options);
+    }, true),
+    ...encoding ? [Schema.transform(Schema.string(), (value, options) => {
+      try {
+        return encoding === "base64" ? Binary.fromBase64(value) : Binary.fromHex(value);
+      } catch (e) {
+        throw new ValidationError(e.message, options);
+      }
+    }, true)] : []
+  ]);
+};
+Schema.extend("lazy", (data, schema, options, strict) => {
+  if (!schema.inner[kSchema]) {
+    schema.inner = schema.builder();
+    schema.inner.meta = { ...schema.meta, ...schema.inner.meta };
+    validateVolatileSchema(schema.inner, options.path, true);
+  }
+  return Schema.resolve(data, schema.inner, options, strict);
+});
+Schema.extend("any", (data) => {
+  return [data];
+});
+Schema.extend("never", (data, _, options) => {
+  throw new ValidationError(`expected nullable but got ${data}`, options);
+});
+Schema.extend("const", (data, { value }, options) => {
+  if (deepEqual(data, value)) return [value];
+  throw new ValidationError(`expected ${value} but got ${data}`, options);
+});
+function checkWithinRange(data, meta, description, options, skipMin = false) {
+  const { max = Infinity, min = -Infinity } = meta;
+  if (data > max) throw new ValidationError(`expected ${description} <= ${max} but got ${data}`, options);
+  if (data < min && !skipMin) throw new ValidationError(`expected ${description} >= ${min} but got ${data}`, options);
+}
+Schema.extend("string", (data, { meta }, options) => {
+  if (typeof data !== "string") throw new ValidationError(`expected string but got ${data}`, options);
+  if (meta.pattern) {
+    const regexp = new RegExp(meta.pattern.source, meta.pattern.flags);
+    if (!regexp.test(data)) throw new ValidationError(`expect string to match regexp ${regexp}`, options);
+  }
+  checkWithinRange(data.length, meta, "string length", options);
+  return [data];
+});
+function decimalShift(data, digits) {
+  const str = data.toString();
+  if (str.includes("e")) return data * Math.pow(10, digits);
+  const index = str.indexOf(".");
+  if (index === -1) return data * Math.pow(10, digits);
+  const frac = str.slice(index + 1);
+  const integer = str.slice(0, index);
+  if (frac.length <= digits) return +(integer + frac.padEnd(digits, "0"));
+  return +(integer + frac.slice(0, digits) + "." + frac.slice(digits));
+}
+function isMultipleOf(data, min, step) {
+  step = Math.abs(step);
+  if (!/^\d+\.\d+$/.test(step.toString())) {
+    return (data - min) % step === 0;
+  }
+  const index = step.toString().indexOf(".");
+  const digits = step.toString().slice(index + 1).length;
+  return Math.abs(decimalShift(data, digits) - decimalShift(min, digits)) % decimalShift(step, digits) === 0;
+}
+Schema.extend("number", (data, { meta }, options) => {
+  if (typeof data !== "number") throw new ValidationError(`expected number but got ${data}`, options);
+  checkWithinRange(data, meta, "number", options);
+  const { step } = meta;
+  if (step && !isMultipleOf(data, meta.min ?? 0, step)) {
+    throw new ValidationError(`expected number multiple of ${step} but got ${data}`, options);
+  }
+  return [data];
+});
+Schema.extend("boolean", (data, _, options) => {
+  if (typeof data === "boolean") return [data];
+  throw new ValidationError(`expected boolean but got ${data}`, options);
+});
+Schema.extend("bitset", (data, { bits, meta }, options) => {
+  let value = 0, keys = [];
+  if (typeof data === "number") {
+    value = data;
+    for (const key in bits) {
+      if (data & bits[key]) {
+        keys.push(key);
+      }
+    }
+  } else if (Array.isArray(data)) {
+    keys = data;
+    for (const key of keys) {
+      if (typeof key !== "string") throw new ValidationError(`expected string but got ${key}`, options);
+      if (key in bits) value |= bits[key];
+    }
+  } else {
+    throw new ValidationError(`expected number or array but got ${data}`, options);
+  }
+  if (value === meta.default) return [value];
+  return [value, keys];
+});
+Schema.extend("function", (data, _, options) => {
+  if (typeof data === "function") return [data];
+  throw new ValidationError(`expected function but got ${data}`, options);
+});
+Schema.extend("is", (data, { constructor }, options) => {
+  if (typeof constructor === "function") {
+    if (data instanceof constructor) return [data];
+    throw new ValidationError(`expected ${constructor.name} but got ${data}`, options);
+  } else {
+    if (isNullable(data)) {
+      throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+    }
+    let prototype = Object.getPrototypeOf(data);
+    while (prototype) {
+      if (prototype.constructor?.name === constructor) return [data];
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+  }
+});
+function property(data, key, schema, options) {
+  try {
+    const [value, adapted] = Schema.resolve(data[key], schema, {
+      ...options,
+      path: [...options.path || [], key]
+    });
+    if (adapted !== void 0) data[key] = adapted;
+    return value;
+  } catch (e) {
+    if (!options?.autofix) throw e;
+    delete data[key];
+    return schema.meta.volatile ? createVolatile(schema.meta.default) : schema.meta.default;
+  }
+}
+Schema.extend("array", (data, { inner, meta }, options) => {
+  if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+  checkWithinRange(data.length, meta, "array length", options, !isNullable(inner.meta.default));
+  return [data.map((_, index) => property(data, index, inner, options))];
+});
+Schema.extend("dict", (data, { inner, sKey }, options, strict) => {
+  if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+  const result = {};
+  for (const key in data) {
+    let rKey;
+    try {
+      rKey = Schema.resolve(key, sKey, options)[0];
+    } catch (error) {
+      if (strict) continue;
+      throw error;
+    }
+    result[rKey] = property(data, key, inner, options);
+    data[rKey] = data[key];
+    if (key !== rKey) delete data[key];
+  }
+  return [result];
+});
+Schema.extend("tuple", (data, { list }, options, strict) => {
+  if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+  const result = list.map((inner, index) => property(data, index, inner, options));
+  if (strict) return [result];
+  result.push(...data.slice(list.length));
+  return [result];
+});
+function merge(result, data) {
+  for (const key in data) {
+    if (key in result) continue;
+    result[key] = data[key];
+  }
+}
+Schema.extend("object", (data, { dict }, options, strict) => {
+  if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+  const result = {};
+  for (const key in dict) {
+    const value = property(data, key, dict[key], options);
+    if (!isNullable(value) || key in data) {
+      result[key] = value;
+    }
+  }
+  if (!strict) merge(result, data);
+  return [result];
+});
+Schema.extend("union", (data, { list, toString: toString2 }, options, strict) => {
+  const messages = [];
+  for (const inner of list) {
+    try {
+      return Schema.resolve(data, inner, options, strict);
+    } catch (error) {
+      messages.push(error);
+    }
+  }
+  throw new ValidationError(`expected ${toString2()} but got ${JSON.stringify(data)}`, options);
+});
+Schema.extend("intersect", (data, { list, toString: toString2 }, options, strict) => {
+  if (!list.length) return [data];
+  let result;
+  for (const inner of list) {
+    const value = Schema.resolve(data, inner, options, true)[0];
+    if (isNullable(value)) continue;
+    if (isNullable(result)) {
+      result = value;
+    } else if (typeof result !== typeof value) {
+      throw new ValidationError(`expected ${toString2()} but got ${JSON.stringify(data)}`, options);
+    } else if (typeof value === "object") {
+      merge(result ??= {}, value);
+    } else if (result !== value) {
+      throw new ValidationError(`expected ${toString2()} but got ${JSON.stringify(data)}`, options);
+    }
+  }
+  if (!strict && isPlainObject(data)) merge(result, data);
+  return [result];
+});
+Schema.extend("transform", (data, { inner, callback, preserve }, options) => {
+  const [result, adapted = data] = Schema.resolve(data, inner, options, true);
+  if (preserve) {
+    return [callback(result)];
+  } else {
+    return [callback(result), callback(adapted)];
+  }
+});
+var formatters = {};
+function defineMethod(name2, keys, format) {
+  formatters[name2] = format;
+  Object.assign(Schema, {
+    [name2](...args) {
+      const schema = new Schema({ type: name2 });
+      keys.forEach((key, index) => {
+        switch (key) {
+          case "sKey":
+            schema.sKey = args[index] ?? Schema.string();
+            break;
+          case "inner":
+            schema.inner = Schema.from(args[index]);
+            break;
+          case "list":
+            schema.list = args[index].map(Schema.from);
+            break;
+          case "dict":
+            schema.dict = mapValues(args[index], Schema.from);
+            break;
+          case "bits": {
+            schema.bits = {};
+            for (const key2 in args[index]) {
+              if (typeof args[index][key2] !== "number") continue;
+              schema.bits[key2] = args[index][key2];
+            }
+            break;
+          }
+          case "callback": {
+            const callback = schema.callback = args[index];
+            callback["toJSON"] ||= () => callback.toString();
+            break;
+          }
+          case "constructor": {
+            const constructor = schema.constructor = args[index];
+            if (typeof constructor === "function") {
+              ;
+              constructor["toJSON"] ||= () => constructor["name"];
+            }
+            break;
+          }
+          default:
+            schema[key] = args[index];
+        }
+      });
+      if (name2 === "object" || name2 === "dict") {
+        schema.meta.default = {};
+      } else if (name2 === "array" || name2 === "tuple") {
+        schema.meta.default = [];
+      } else if (name2 === "bitset") {
+        schema.meta.default = 0;
+      }
+      return schema;
+    }
+  });
+}
+defineMethod("is", ["constructor"], ({ constructor }) => {
+  if (typeof constructor === "function") {
+    return constructor.name;
+  } else {
+    return constructor;
+  }
+});
+defineMethod("any", [], () => "any");
+defineMethod("never", [], () => "never");
+defineMethod("const", ["value"], ({ value }) => typeof value === "string" ? JSON.stringify(value) : value);
+defineMethod("string", [], () => "string");
+defineMethod("number", [], () => "number");
+defineMethod("boolean", [], () => "boolean");
+defineMethod("bitset", ["bits"], () => "bitset");
+defineMethod("function", [], () => "function");
+defineMethod("array", ["inner"], ({ inner }) => `${inner.toString(true)}[]`);
+defineMethod("dict", ["inner", "sKey"], ({ inner, sKey }) => `{ [key: ${sKey.toString()}]: ${inner.toString()} }`);
+defineMethod("tuple", ["list"], ({ list }) => `[${list.map((inner) => inner.toString()).join(", ")}]`);
+defineMethod("object", ["dict"], ({ dict }) => {
+  if (Object.keys(dict).length === 0) return "{}";
+  return `{ ${Object.entries(dict).map(([key, inner]) => {
+    return `${key}${inner.meta.required ? "" : "?"}: ${inner.toString()}`;
+  }).join(", ")} }`;
+});
+defineMethod("union", ["list"], ({ list }, inline) => {
+  const result = list.map(({ toString: format }) => format()).join(" | ");
+  return inline ? `(${result})` : result;
+});
+defineMethod("intersect", ["list"], ({ list }) => {
+  return `${list.map((inner) => inner.toString(true)).join(" & ")}`;
+});
+defineMethod("transform", ["inner", "callback", "preserve"], ({ inner }, isInner) => inner.toString(isInner));
+var src_default = Schema;
 
 // src/config.ts
-import z from "@deepseek-ai/schemastery";
-var Config = z.object({
-  password: z.string().required(),
-  distIndex: z.string().default(""),
-  dataDir: z.string().default(""),
-  sessionTtl: z.natural().default(604800),
-  enabled: z.boolean().default(true),
-  takeOverWebRuntime: z.boolean().default(true),
-  trustedHosts: z.array(String).default([]),
-  autoTrustHosts: z.boolean().default(true),
-  defaultWorkspace: z.boolean().default(true),
-  workspaceRoot: z.string().default(""),
-  remoteWebUiCompat: z.boolean().default(true),
-  remoteWebUiPublicBaseUrl: z.string().default(""),
-  quietDenials: z.boolean().default(true),
-  apiBridgeAuth: z.boolean().default(true),
-  uiRoleGate: z.boolean().default(true)
+var Config = src_default.object({
+  password: src_default.string().required(),
+  distIndex: src_default.string().default(""),
+  dataDir: src_default.string().default(""),
+  sessionTtl: src_default.natural().default(604800),
+  enabled: src_default.boolean().default(true),
+  takeOverWebRuntime: src_default.boolean().default(false),
+  trustedHosts: src_default.array(String).default([]),
+  autoTrustHosts: src_default.boolean().default(true),
+  defaultWorkspace: src_default.boolean().default(true),
+  workspaceRoot: src_default.string().default(""),
+  remoteWebUiCompat: src_default.boolean().default(true),
+  remoteWebUiPublicBaseUrl: src_default.string().default(""),
+  quietDenials: src_default.boolean().default(true),
+  apiBridgeAuth: src_default.boolean().default(true),
+  uiRoleGate: src_default.boolean().default(true)
 });
 
 // src/state/session.ts
@@ -155,15 +1084,52 @@ var SessionStore = class {
 };
 
 // src/state/users.ts
-import { randomBytes as randomBytes2, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes as randomBytes2, scryptSync, timingSafeEqual } from "node:crypto";
 var USERNAME_PATTERN = /^(?:[a-zA-Z0-9_-]{1,32}|[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,64})$/;
+var CREDENTIAL_REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 var KEY_LEN = 64;
+function usersCredentialRef(password) {
+  const raw = `${password}_USERS`;
+  if (CREDENTIAL_REF_PATTERN.test(raw)) return raw;
+  const digest = createHash("sha256").update(raw, "utf8").digest("hex").slice(0, 32);
+  return `U_${digest}`;
+}
+var CredentialStorageError = class extends Error {
+  name = "CredentialStorageError";
+  constructor(message, options) {
+    super(message, options);
+  }
+};
+var UsersAlreadyExistError = class extends Error {
+  name = "UsersAlreadyExistError";
+  constructor() {
+    super("users already exist");
+  }
+};
 function hashPassword(password, saltHex) {
   return scryptSync(password, Buffer.from(saltHex, "hex"), KEY_LEN).toString("hex");
 }
 function constantTimeEqualHex(a, b) {
   if (a.length !== b.length) return false;
   return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
+}
+function parseStoredUsers(value) {
+  if (value.trim() === "") throw new CredentialStorageError("stored user list is blank");
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch (cause) {
+    throw new CredentialStorageError("stored user list is not valid JSON", { cause });
+  }
+  if (!Array.isArray(parsed)) throw new CredentialStorageError("stored user list is not an array");
+  for (const item of parsed) {
+    if (item === null || typeof item !== "object") throw new CredentialStorageError("stored user entry is not an object");
+    const record = item;
+    if (typeof record.username !== "string" || record.username.length === 0 || typeof record.salt !== "string" || record.salt.length === 0 || typeof record.hash !== "string" || record.hash.length === 0 || typeof record.isAdmin !== "boolean") {
+      throw new CredentialStorageError("stored user entry has invalid fields");
+    }
+  }
+  return parsed;
 }
 var UserStore = class {
   constructor(credentials, ref) {
@@ -172,37 +1138,84 @@ var UserStore = class {
   }
   credentials;
   ref;
-  async list() {
-    const resolved = await this.credentials.resolve(this.ref);
-    if (resolved === void 0) return [];
+  /**
+   * Serialize all read-modify-write mutations so concurrent requests (two
+   * first-time setups, or login `touchLastLogin` overlapping `create` /
+   * `setPassword`) never overwrite each other's credential snapshot.
+   */
+  writeChain = Promise.resolve();
+  runExclusive(fn) {
+    const run = this.writeChain.then(fn, fn);
+    this.writeChain = run.then(() => void 0, () => void 0);
+    return run;
+  }
+  async readRecords() {
+    let resolved;
     try {
-      const parsed = JSON.parse(resolved.value);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
+      resolved = await this.credentials.resolve(this.ref);
+    } catch (cause) {
+      throw new CredentialStorageError("credential backend read failed", { cause });
+    }
+    if (resolved === void 0) return [];
+    return parseStoredUsers(resolved.value);
+  }
+  async writeRecords(records) {
+    try {
+      await this.credentials.set(this.ref, JSON.stringify(records));
+    } catch (cause) {
+      throw new CredentialStorageError("credential backend write failed", { cause });
     }
   }
+  async list() {
+    return this.readRecords();
+  }
   async isEmpty() {
-    return (await this.list()).length === 0;
+    return (await this.readRecords()).length === 0;
   }
   async create(username, password, isAdmin) {
-    if (!USERNAME_PATTERN.test(username)) throw new Error("invalid username");
-    if (password.length === 0) throw new Error("password must not be empty");
-    const records = await this.list();
-    if (records.some((u) => u.username === username)) throw new Error(`user "${username}" already exists`);
-    const salt = randomBytes2(16).toString("hex");
-    const record = {
-      username,
-      salt,
-      hash: hashPassword(password, salt),
-      isAdmin: records.length === 0 ? true : isAdmin,
-      createdAt: Date.now()
-    };
-    await this.credentials.set(this.ref, JSON.stringify([...records, record]));
-    return record;
+    return this.runExclusive(async () => {
+      if (!USERNAME_PATTERN.test(username)) throw new Error("invalid username");
+      if (password.length === 0) throw new Error("password must not be empty");
+      const records = await this.readRecords();
+      if (records.some((u) => u.username === username)) throw new Error(`user "${username}" already exists`);
+      const salt = randomBytes2(16).toString("hex");
+      const record = {
+        username,
+        salt,
+        hash: hashPassword(password, salt),
+        isAdmin: records.length === 0 ? true : isAdmin,
+        createdAt: Date.now()
+      };
+      await this.writeRecords([...records, record]);
+      return record;
+    });
+  }
+  /**
+   * Atomic first-time admin creation. Re-checks emptiness INSIDE the write
+   * lock so two concurrent POST /api/auth/setup calls cannot both create an
+   * admin (or the second clobber the first). Throws UsersAlreadyExistError
+   * when any user already exists and CredentialStorageError on store failure.
+   */
+  async createFirstAdmin(username, password) {
+    return this.runExclusive(async () => {
+      if (!USERNAME_PATTERN.test(username)) throw new Error("invalid username");
+      if (password.length === 0) throw new Error("password must not be empty");
+      const records = await this.readRecords();
+      if (records.length !== 0) throw new UsersAlreadyExistError();
+      const salt = randomBytes2(16).toString("hex");
+      const record = {
+        username,
+        salt,
+        hash: hashPassword(password, salt),
+        isAdmin: true,
+        createdAt: Date.now()
+      };
+      await this.writeRecords([record]);
+      return record;
+    });
   }
   async verify(username, password) {
-    const record = (await this.list()).find((u) => u.username === username);
+    const record = (await this.readRecords()).find((u) => u.username === username);
     if (record === void 0) return void 0;
     if (record.disabled === true) return void 0;
     return constantTimeEqualHex(hashPassword(password, record.salt), record.hash) ? record : void 0;
@@ -212,38 +1225,46 @@ var UserStore = class {
    * owns the last-enabled-admin guard and session revocation.
    */
   async setDisabled(username, disabled) {
-    const records = await this.list();
-    const record = records.find((u) => u.username === username);
-    if (record === void 0) throw new Error(`unknown user "${username}"`);
-    if (disabled) record.disabled = true;
-    else delete record.disabled;
-    await this.credentials.set(this.ref, JSON.stringify(records));
+    return this.runExclusive(async () => {
+      const records = await this.readRecords();
+      const record = records.find((u) => u.username === username);
+      if (record === void 0) throw new Error(`unknown user "${username}"`);
+      if (disabled) record.disabled = true;
+      else delete record.disabled;
+      await this.writeRecords(records);
+    });
   }
   /**
    * Stamp `lastLoginAt` for a verified login. Best-effort audit field:
    * unknown users are a silent no-op so this can never fail a login.
    */
   async touchLastLogin(username) {
-    const records = await this.list();
-    const record = records.find((u) => u.username === username);
-    if (record === void 0) return;
-    record.lastLoginAt = Date.now();
-    await this.credentials.set(this.ref, JSON.stringify(records));
+    return this.runExclusive(async () => {
+      const records = await this.readRecords();
+      const record = records.find((u) => u.username === username);
+      if (record === void 0) return;
+      record.lastLoginAt = Date.now();
+      await this.writeRecords(records);
+    });
   }
   async setPassword(username, password) {
-    if (password.length === 0) throw new Error("password must not be empty");
-    const records = await this.list();
-    const record = records.find((u) => u.username === username);
-    if (record === void 0) throw new Error(`unknown user "${username}"`);
-    record.salt = randomBytes2(16).toString("hex");
-    record.hash = hashPassword(password, record.salt);
-    await this.credentials.set(this.ref, JSON.stringify(records));
+    return this.runExclusive(async () => {
+      if (password.length === 0) throw new Error("password must not be empty");
+      const records = await this.readRecords();
+      const record = records.find((u) => u.username === username);
+      if (record === void 0) throw new Error(`unknown user "${username}"`);
+      record.salt = randomBytes2(16).toString("hex");
+      record.hash = hashPassword(password, record.salt);
+      await this.writeRecords(records);
+    });
   }
   async remove(username) {
-    const records = await this.list();
-    const next = records.filter((u) => u.username !== username);
-    if (next.length === records.length) throw new Error(`unknown user "${username}"`);
-    await this.credentials.set(this.ref, JSON.stringify(next));
+    return this.runExclusive(async () => {
+      const records = await this.readRecords();
+      const next = records.filter((u) => u.username !== username);
+      if (next.length === records.length) throw new Error(`unknown user "${username}"`);
+      await this.writeRecords(next);
+    });
   }
 };
 
@@ -545,10 +1566,15 @@ function isHttpUrl(value) {
 async function applyWithRetry(compat, enabled, publicBaseUrl, attempts = 60, delayMs = 250) {
   let last = "unregistered";
   for (let i = 0; i < attempts; i++) {
-    const result = await compat.apply(enabled, publicBaseUrl);
+    let result;
+    try {
+      result = await compat.apply(enabled, publicBaseUrl);
+    } catch {
+      result = "unregistered";
+    }
     if (result === "ok") return "ok";
     last = result;
-    await new Promise((resolve2) => setTimeout(resolve2, delayMs));
+    if (i < attempts - 1) await new Promise((resolve3) => setTimeout(resolve3, delayMs));
   }
   return last;
 }
@@ -559,7 +1585,7 @@ import { dirname as dirname5 } from "node:path";
 
 // src/lib/serve-static.ts
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { extname, join, normalize, resolve as resolve2, sep } from "node:path";
 var HTML_MIME = "text/html; charset=utf-8";
 var MIME = {
   ".html": HTML_MIME,
@@ -582,7 +1608,7 @@ var STATIC_MISS_CODES = /* @__PURE__ */ new Set([
   "ENOTDIR"
 ]);
 async function serveStatic(pathname, res, distRoot, distIndex, authorizeIndex, renderIndex) {
-  const target = resolve(normalize(join(distRoot, pathname)));
+  const target = resolve2(normalize(join(distRoot, pathname)));
   if (target !== distRoot && !target.startsWith(distRoot + sep)) {
     res.writeHead(403);
     res.end();
@@ -1514,20 +2540,112 @@ function hasAuthenticationRegistry(connection) {
 }
 
 // src/seam/root-route.ts
-function isRootRequest(request) {
-  if (request.method !== "GET" && request.method !== "HEAD") return false;
-  const url = new URL(request.url ?? "/", "http://dsh.invalid");
-  if (url.pathname !== "/") return false;
-  return url.searchParams.get("token") === null;
+function isDelegatedPath(pathname) {
+  if (pathname === "/api" || pathname.startsWith("/api/")) return true;
+  if (pathname === "/login" || pathname === "/logout" || pathname === "/connect") return true;
+  return false;
 }
-function createRootRouteListener(gateway) {
+function isAssetLike(pathname) {
+  const lower = pathname.toLowerCase();
+  for (const prefix of ["/assets/", "/plugins/", "/node_modules/", "/@vite/", "/@fs/", "/@id/", "/.well-known/"]) {
+    if (lower.startsWith(prefix)) return true;
+  }
+  const last = lower.slice(lower.lastIndexOf("/") + 1);
+  const dot = last.lastIndexOf(".");
+  if (dot <= 0) return false;
+  return last.slice(dot) !== ".html";
+}
+var SKIPPED_RESPONSE_HEADERS = /* @__PURE__ */ new Set(["connection", "transfer-encoding", "content-length", "keep-alive"]);
+async function writeFetchResponse(request, response, native, gateUi) {
+  native.headers.forEach((value, key) => {
+    if (!SKIPPED_RESPONSE_HEADERS.has(key.toLowerCase())) response.setHeader(key, value);
+  });
+  const isHead = request.method === "HEAD";
+  const contentType = native.headers.get("content-type") ?? "";
+  let body;
+  if (!isHead) {
+    body = await native.text();
+    if (gateUi && contentType.includes("text/html")) body = applyUiGate(body);
+  }
+  response.writeHead(native.status);
+  response.end(body);
+}
+function createPageGateListener(deps) {
   return async (request, response, next) => {
-    if (!isRootRequest(request)) {
-      await next();
-      return;
+    const safeNext = async () => {
+      try {
+        await next();
+      } catch {
+      }
+    };
+    try {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        await safeNext();
+        return;
+      }
+      const url = new URL(request.url ?? "/", "http://dsh.invalid");
+      const pathname = url.pathname;
+      if (isDelegatedPath(pathname) || url.searchParams.get("token") !== null || isAssetLike(pathname)) {
+        await safeNext();
+        return;
+      }
+      const token = extractSessionToken(request.headers.cookie);
+      const session = token === void 0 ? void 0 : deps.store.verify(token);
+      if (session === void 0 || token === void 0) {
+        response.writeHead(302, { Location: "/login", "Cache-Control": "no-store" });
+        response.end();
+        return;
+      }
+      const isRootLike = pathname === "/" || pathname === "/index.html";
+      if (!isRootLike) {
+        await safeNext();
+        return;
+      }
+      if (typeof deps.webServer?.readResource === "function") {
+        let pagePeer;
+        try {
+          pagePeer = deps.identity.peerForSession(token, { username: session.user, isAdmin: session.isAdmin });
+        } catch {
+          pagePeer = void 0;
+        }
+        if (pagePeer !== void 0) {
+          const nativeResponse = await readNativeIndex(deps, request, url, pagePeer);
+          if (nativeResponse !== void 0 && nativeResponse.status === 200) {
+            await writeFetchResponse(request, response, nativeResponse, deps.config.uiRoleGate && !session.isAdmin);
+            return;
+          }
+        }
+      }
+      if (deps.config.distIndex !== "") {
+        try {
+          await deps.gatewayHandler(request, response);
+          return;
+        } catch {
+          if (!response.writableEnded) await safeNext();
+          return;
+        }
+      }
+      await safeNext();
+    } catch (error) {
+      try {
+        deps.logger?.warn?.(`dsh-login: page gate degraded to native dispatch: ${String(error)}`);
+      } catch {
+      }
+      if (!response.writableEnded) await safeNext();
     }
-    await gateway(request, response);
   };
+}
+async function readNativeIndex(deps, request, url, pagePeer) {
+  try {
+    const headers = new Headers();
+    for (const [name2, value] of Object.entries(request.headers)) {
+      for (const item of typeof value === "string" ? [value] : value ?? []) headers.append(name2, item);
+    }
+    const target = new URL("/index.html", url.origin);
+    return await deps.webServer.readResource(new Request(target, { method: request.method ?? "GET", headers }), pagePeer);
+  } catch {
+    return void 0;
+  }
 }
 
 // src/policy/remote-guard.ts
@@ -1826,11 +2944,49 @@ function installAdmitShadow(connection, deps, warn) {
     }
     return isBrowser ? { rejection: 401 } : admission;
   };
-  target.admit = shadow;
+  return replaceMethod(target, "admit", original, shadow, hadOwnAdmit, warn);
+}
+function replaceMethod(target, key, original, shadow, hadOwn, warn) {
+  let installed = false;
+  try {
+    target[key] = shadow;
+    installed = target[key] === shadow;
+  } catch {
+    installed = false;
+  }
+  if (!installed) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(target, key);
+      Object.defineProperty(target, key, {
+        value: shadow,
+        configurable: descriptor?.configurable ?? true,
+        enumerable: descriptor?.enumerable ?? true,
+        writable: descriptor?.writable ?? true
+      });
+      installed = target[key] === shadow;
+    } catch {
+      installed = false;
+    }
+  }
+  if (!installed) {
+    warn(`dsh-login: stream guard could not shadow ${key} \u2014 property is not writable/configurable; channel left unguarded`);
+    return () => {
+    };
+  }
   return () => {
-    if (target.admit !== shadow) return;
-    if (hadOwnAdmit) target.admit = original;
-    else delete target.admit;
+    try {
+      if (target[key] !== shadow) return;
+      if (hadOwn) {
+        try {
+          target[key] = original;
+        } catch {
+          Object.defineProperty(target, key, { value: original, configurable: true, writable: true });
+        }
+      } else {
+        delete target[key];
+      }
+    } catch {
+    }
   };
 }
 function tagPeer(peer, user) {
@@ -1884,12 +3040,7 @@ function shadowRpc(target, deps, warn) {
     if (dispatchVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === "deny") return deniedRpc();
     return original.apply(this, args);
   };
-  target.dispatchRpc = shadow;
-  return () => {
-    if (target.dispatchRpc !== shadow) return;
-    if (hadOwn) target.dispatchRpc = original;
-    else delete target.dispatchRpc;
-  };
+  return replaceMethod(target, "dispatchRpc", original, shadow, hadOwn, warn);
 }
 function shadowStream(target, deps, warn) {
   const original = target.openWireStream;
@@ -1906,12 +3057,7 @@ function shadowStream(target, deps, warn) {
     }
     return result;
   };
-  target.openWireStream = shadow;
-  return () => {
-    if (target.openWireStream !== shadow) return;
-    if (hadOwn) target.openWireStream = original;
-    else delete target.openWireStream;
-  };
+  return replaceMethod(target, "openWireStream", original, shadow, hadOwn, warn);
 }
 function dispatchVerdict(endpoint, payload, peer, deps, warnedUnknown, warn) {
   const user = peerUser(peer);
@@ -2680,11 +3826,24 @@ function createLoginHandler(deps) {
       sendJson(res, 400, { error: "bad request" });
       return;
     }
-    if (await deps.users.isEmpty()) {
+    let isEmpty;
+    try {
+      isEmpty = await deps.users.isEmpty();
+    } catch {
+      sendJson(res, 503, { error: "user store unavailable" });
+      return;
+    }
+    if (isEmpty) {
       sendJson(res, 500, { error: "no users configured" });
       return;
     }
-    const record = await deps.users.verify(creds.username, creds.password);
+    let record;
+    try {
+      record = await deps.users.verify(creds.username, creds.password);
+    } catch {
+      sendJson(res, 503, { error: "user store unavailable" });
+      return;
+    }
     if (record === void 0) {
       sendJson(res, 401, { error: "invalid credentials" });
       return;
@@ -2722,7 +3881,14 @@ function createLogoutRedirectHandler(store) {
 }
 function createSetupHandler(deps) {
   return async (req, res) => {
-    if (!await deps.users.isEmpty()) {
+    let isEmpty;
+    try {
+      isEmpty = await deps.users.isEmpty();
+    } catch {
+      sendJson(res, 503, { error: "user store unavailable" });
+      return;
+    }
+    if (!isEmpty) {
       sendJson(res, 403, { error: "users already exist" });
       return;
     }
@@ -2733,9 +3899,15 @@ function createSetupHandler(deps) {
     }
     let record;
     try {
-      record = await deps.users.create(creds.username, creds.password, true);
-    } catch {
-      sendJson(res, 400, { error: "bad request" });
+      record = await deps.users.createFirstAdmin(creds.username, creds.password);
+    } catch (error) {
+      if (error instanceof UsersAlreadyExistError) {
+        sendJson(res, 403, { error: "users already exist" });
+      } else if (error instanceof CredentialStorageError) {
+        sendJson(res, 503, { error: "user store unavailable" });
+      } else {
+        sendJson(res, 400, { error: "bad request" });
+      }
       return;
     }
     await deps.users.touchLastLogin(record.username).catch(() => {
@@ -2924,9 +4096,19 @@ function createAdminRoutes(deps) {
     if (req.method !== "POST") return sendJson(res, 405, { error: "method not allowed" });
     const body = await readJsonObject(req);
     if (body === null || typeof body.enabled !== "boolean") return sendJson(res, 400, { error: "bad request" });
-    remoteSetting.set(body.enabled);
     let applied = "skipped";
-    if (deps.onRemoteWebUiApply !== void 0) applied = await deps.onRemoteWebUiApply(body.enabled);
+    if (deps.onRemoteWebUiApply !== void 0) {
+      try {
+        applied = await deps.onRemoteWebUiApply(body.enabled);
+      } catch {
+        return sendJson(res, 503, { ok: false, error: "failed to apply remote-web-ui compatibility setting" });
+      }
+    }
+    try {
+      remoteSetting.set(body.enabled);
+    } catch {
+      return sendJson(res, 503, { ok: false, error: "failed to persist remote-web-ui compatibility setting" });
+    }
     return sendJson(res, 200, { ok: true, enabled: remoteSetting.get(), applied });
   } };
   const sidebarRoute = sidebarSetting === void 0 ? void 0 : { kind: "exact", path: "/api/auth/admin/settings/sidebar", handler: async (req, res) => {
@@ -3733,20 +4915,31 @@ function renderSetupPage(locale = "zh") {
 }
 
 // src/seam/web-runtime.ts
+import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { createRequire } from "node:module";
+import { dirname as dirname6, join as join4 } from "node:path";
 var ALL_INTERFACES_HOST = "0.0.0.0";
-function resolveLanTrust(bindHost, extra) {
+function resolveLanTrust(bindHost, extra2) {
   const lanAddresses = bindHost === ALL_INTERFACES_HOST ? Object.values(networkInterfaces()).flat().filter((iface) => iface !== void 0 && iface.family === "IPv4" && !iface.internal).map((iface) => iface.address) : [];
-  return { lanAddresses, trustedHosts: [...lanAddresses, ...extra] };
+  return { lanAddresses, trustedHosts: [...lanAddresses, ...extra2] };
 }
 function resolveDistIndex() {
   const require2 = createRequire(import.meta.url);
+  const errors = [];
+  try {
+    const pkgJson = require2.resolve("@deepseek-ai/dsh-web-frontend/package.json");
+    const candidate = join4(dirname6(pkgJson), "dist", "index.html");
+    if (existsSync(candidate)) return candidate;
+  } catch (error) {
+    errors.push(error);
+  }
   try {
     return require2.resolve("@deepseek-ai/dsh-web-frontend/dist/index.html");
-  } catch {
-    throw new Error("dsh-login: frontend dist not found; run pnpm run build from the deepseek-harness repository root first, or set config.distIndex explicitly");
+  } catch (error) {
+    errors.push(error);
   }
+  throw new Error(`dsh-login: frontend dist not found; run pnpm run build from the deepseek-harness repository root first, or set config.distIndex explicitly (${String(errors[0])})`);
 }
 var DSH_WEB_URL = "DSH_WEB_URL";
 var LOOPBACK_HOST = "127.0.0.1";
@@ -3755,17 +4948,23 @@ function urlHost(bindHost) {
 }
 function printWebUrl(ctx, runtime) {
   const print = () => {
-    const webServer = ctx.get("webServer");
-    if (webServer === void 0) return;
-    const host = urlHost(webServer.host);
-    const lanCandidate = runtime.lanAddresses[0];
-    const suffix = lanCandidate === void 0 ? "" : ` (LAN: http://${lanCandidate}:${String(webServer.port)})`;
-    console.log(`dsh web: http://${host}:${String(webServer.port)}${suffix}`);
+    try {
+      const webServer = ctx.get("webServer");
+      if (webServer === void 0) return;
+      const host = urlHost(webServer.host);
+      const lanCandidate = runtime.lanAddresses[0];
+      const suffix = lanCandidate === void 0 ? "" : ` (LAN: http://${lanCandidate}:${String(webServer.port)})`;
+      console.log(`dsh web: http://${host}:${String(webServer.port)}${suffix}`);
+    } catch {
+    }
   };
-  const settled = ctx.get("loader")?.await();
-  if (settled === void 0) print();
-  else void settled.then(() => print(), () => {
-  });
+  try {
+    const settled = ctx.get("loader")?.await();
+    if (settled === void 0) print();
+    else void settled.then(() => print(), () => {
+    });
+  } catch {
+  }
 }
 function advertisedUrl(ctx) {
   const webServer = ctx.get("webServer");
@@ -3779,24 +4978,70 @@ function advertisedUrl(ctx) {
   }
   return `http://${urlHost(webServer.host)}:${String(webServer.port)}`;
 }
+function hasService(ctx, name2) {
+  try {
+    return ctx.get(name2) !== void 0;
+  } catch {
+    return false;
+  }
+}
+function warnSoft(ctx, message) {
+  try {
+    const logger = ctx.logger;
+    if (typeof logger?.warn === "function") logger.warn(message);
+  } catch {
+  }
+}
+function nativeWebRuntimeConfigured(ctx) {
+  try {
+    const loader = ctx.get("loader");
+    if (loader === void 0 || typeof loader.entries !== "function") return false;
+    for (const entry of loader.entries()) {
+      const options = entry?.options;
+      if (options === void 0) continue;
+      if (options.id === "web-runtime") return true;
+      if (typeof options.name === "string" && options.name.includes("dsh-web-app")) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+function ensureWebApp(ctx, _trustedHosts = []) {
+  try {
+    if (hasService(ctx, "webApp")) return;
+    ctx.provide("webApp", { getAdvertisedUrl: () => advertisedUrl(ctx) });
+  } catch (error) {
+    warnSoft(ctx, `dsh-login: could not provide fallback webApp: ${String(error)}`);
+  }
+}
 function provideWebRuntime(ctx, trustedHosts) {
-  const runtime = resolveLanTrust(ctx.webServer.host, trustedHosts);
-  ctx.provide("webRuntime", runtime);
-  ctx.provide("webApp", { getAdvertisedUrl: () => advertisedUrl(ctx) });
+  const bindHost = ctx.get("webServer")?.host ?? ALL_INTERFACES_HOST;
+  const runtime = resolveLanTrust(bindHost, trustedHosts);
+  try {
+    if (!hasService(ctx, "webRuntime")) ctx.provide("webRuntime", runtime);
+  } catch (error) {
+    warnSoft(ctx, `dsh-login: could not provide webRuntime: ${String(error)}`);
+  }
+  ensureWebApp(ctx, trustedHosts);
   printWebUrl(ctx, runtime);
-  const shellEnv = ctx.get("shellEnv");
-  if (shellEnv !== void 0) {
-    ctx.effect(() => shellEnv.register({
-      name: "web-runtime",
-      variables: {
-        [DSH_WEB_URL]: { description: "Canonical local URL of the DeepSeek Harness Web GUI serving this session." }
-      },
-      resolve: () => {
-        const webServer = ctx.get("webServer");
-        if (webServer === void 0) return { [DSH_WEB_URL]: "" };
-        return { [DSH_WEB_URL]: `http://${urlHost(webServer.host)}:${String(webServer.port)}` };
-      }
-    }), "dsh-login: DSH_WEB_URL shell variable");
+  try {
+    const shellEnv = ctx.get("shellEnv");
+    if (shellEnv !== void 0) {
+      ctx.effect(() => shellEnv.register({
+        name: "web-runtime",
+        variables: {
+          [DSH_WEB_URL]: { description: "Canonical local URL of the DeepSeek Harness Web GUI serving this session." }
+        },
+        resolve: () => {
+          const webServer = ctx.get("webServer");
+          if (webServer === void 0) return { [DSH_WEB_URL]: "" };
+          return { [DSH_WEB_URL]: `http://${urlHost(webServer.host)}:${String(webServer.port)}` };
+        }
+      }), "dsh-login: DSH_WEB_URL shell variable");
+    }
+  } catch (error) {
+    warnSoft(ctx, `dsh-login: could not register DSH_WEB_URL shell variable: ${String(error)}`);
   }
   return runtime;
 }
@@ -3835,43 +5080,52 @@ function composeDshLoginGuard(ctx, gateway) {
 // src/index.ts
 var name = "dsh-login";
 var inject = ["webServer", "credentials"];
-function registerGatewayFallback(webServer, handler, store, identity) {
-  const seat = webServer.registerFallback(handler);
-  const retained = webServer.fallback;
-  const normalized = typeof retained === "object" && retained !== null && retained.handler === handler;
-  if (!normalized) return seat;
-  seat();
-  return webServer.registerFallback({
-    handler,
-    // Require a Peer only where this deployment can actually mint one: the
-    // connection seam's provider is registered when `connection` loads. A
-    // boot without it (tests, minimal hosts) keeps serving the shell, exactly
-    // as the rc.5 path did, because the gateway still runs its own cookie wall.
-    auth: (request) => {
-      const session = sessionFromHeaders(request.headers, store);
-      if (session === void 0) return "anonymous";
-      return identity.peerForSession(session.token, session.user) === void 0 ? "anonymous" : "required";
-    }
-  });
+function renderStorageUnavailablePage(locale) {
+  const zh = locale === "zh";
+  const title = zh ? "\u7528\u6237\u5B58\u50A8\u6682\u4E0D\u53EF\u7528" : locale === "ru" ? "\u0425\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0435\u0439 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E" : "User storage temporarily unavailable";
+  const detail = zh ? "\u65E0\u6CD5\u8BFB\u53D6\u8D26\u6237\u6570\u636E\u3002\u4E3A\u4FDD\u62A4\u5DF2\u6709\u8D26\u6237\uFF0C\u767B\u5F55\u4E0E\u521D\u59CB\u5316\u5DF2\u4E34\u65F6\u5173\u95ED\uFF0C\u8BF7\u7A0D\u540E\u5237\u65B0\u91CD\u8BD5\u3002" : locale === "ru" ? "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C \u0434\u0430\u043D\u043D\u044B\u0435 \u0443\u0447\u0451\u0442\u043D\u044B\u0445 \u0437\u0430\u043F\u0438\u0441\u0435\u0439. \u0412\u0445\u043E\u0434 \u0438 \u0438\u043D\u0438\u0446\u0438\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u044F \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u043E\u043F\u044B\u0442\u043A\u0443 \u043F\u043E\u0437\u0436\u0435." : "Account data could not be read. Sign-in and setup are temporarily disabled to protect existing accounts. Please retry shortly.";
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><main><h1>${title}</h1><p>${detail}</p></main></body></html>`;
 }
 function apply(ctx, config) {
   if (!config.enabled) return;
-  const dataDir = config.dataDir === "" ? join4(resolveDshHome(), ".dsh-login") : config.dataDir;
-  const store = new SessionStore(config.sessionTtl, join4(dataDir, "sessions.json"));
-  const users = new UserStore(ctx.credentials, credentialRef(`${config.password}_USERS`));
-  const ownership = new OwnershipIndex(join4(dataDir, "ownership.json"));
-  const hosts = new TrustedHosts(join4(dataDir, "trusted-hosts.json"));
-  const defaultWorkspaceSetting = new DefaultWorkspaceSetting(join4(dataDir, "settings.json"), config.defaultWorkspace);
-  const remoteWebUiSetting = new BooleanSetting(join4(dataDir, "settings-remote-web-ui.json"), config.remoteWebUiCompat);
-  const sidebarSetting = new BooleanSetting(join4(dataDir, "settings-sidebar.json"), true);
+  const logWarn = (message) => {
+    try {
+      const logger = ctx.logger;
+      if (typeof logger?.warn === "function") logger.warn(message);
+      else console.warn(message);
+    } catch {
+    }
+  };
+  const dataDir = config.dataDir === "" ? join5(resolveDshHome(), ".dsh-login") : config.dataDir;
+  const store = new SessionStore(config.sessionTtl, join5(dataDir, "sessions.json"));
+  const users = new UserStore(ctx.credentials, usersCredentialRef(config.password));
+  const ownership = new OwnershipIndex(join5(dataDir, "ownership.json"));
+  const hosts = new TrustedHosts(join5(dataDir, "trusted-hosts.json"));
+  const defaultWorkspaceSetting = new DefaultWorkspaceSetting(join5(dataDir, "settings.json"), config.defaultWorkspace);
+  const remoteWebUiSetting = new BooleanSetting(join5(dataDir, "settings-remote-web-ui.json"), config.remoteWebUiCompat);
+  const sidebarSetting = new BooleanSetting(join5(dataDir, "settings-sidebar.json"), true);
   const remoteWebUiCompat = new RemoteWebUiCompat({
     getSettings: () => ctx.get("settings")
   });
-  const distIndex = config.distIndex === "" ? resolveDistIndex() : config.distIndex;
+  let distIndex = config.distIndex;
+  if (distIndex === "") {
+    try {
+      distIndex = resolveDistIndex();
+    } catch (error) {
+      logWarn(`dsh-login: frontend dist auto-resolution failed, relying on native resource pipeline: ${String(error)}`);
+      distIndex = "";
+    }
+  }
   const gatewayConfig = { ...config, distIndex };
   const loginDeps = { users, store, sessionTtl: config.sessionTtl, hosts, autoTrust: config.autoTrustHosts };
-  const runtime = config.takeOverWebRuntime ? provideWebRuntime(ctx, config.trustedHosts) : void 0;
-  const workspaceRoot = config.workspaceRoot === "" ? join4(resolveDshHome(), "workspaces") : config.workspaceRoot;
+  if (config.takeOverWebRuntime) {
+    try {
+      provideWebRuntime(ctx, config.trustedHosts);
+    } catch (error) {
+      logWarn(`dsh-login: legacy webRuntime provisioning failed: ${String(error)}`);
+    }
+  }
+  const workspaceRoot = config.workspaceRoot === "" ? join5(resolveDshHome(), "workspaces") : config.workspaceRoot;
   const provisioner = new DefaultWorkspaceProvisioner({
     workspaceRoot,
     getApi: createHostSessionApi(ctx),
@@ -3879,77 +5133,133 @@ function apply(ctx, config) {
     getRegistry: () => tryGetService(ctx, "workspaceRegistry"),
     enabled: () => defaultWorkspaceSetting.get()
   });
-  ctx.provide("dshLoginOwnership", ownership);
+  try {
+    if (ctx.get("dshLoginOwnership") === void 0) ctx.provide("dshLoginOwnership", ownership);
+  } catch (error) {
+    logWarn(`dsh-login: could not publish dshLoginOwnership service: ${String(error)}`);
+  }
   const loginPageRoute = {
     kind: "exact",
     path: "/login",
-    // DSH 0.2.3-alpha.1 admission: every route defaults to `required`, so the
-    // login wall's own pages must declare themselves reachable without a Peer
-    // (otherwise the webserver answers 503 before the cookie check runs).
-    // rc.5 lines ignore the field.
     auth: "anonymous",
     handler: async (req, res) => {
       const locale = negotiateLoginLocale(req.headers["accept-language"]);
-      const html = await users.isEmpty() ? renderSetupPage(locale) : renderLoginPage(locale);
+      let isEmpty;
+      try {
+        isEmpty = await users.isEmpty();
+      } catch (error) {
+        logWarn(`dsh-login: /login could not read user store: ${String(error)}`);
+        res.writeHead(503, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        res.end(renderStorageUnavailablePage(locale));
+        return;
+      }
+      const html = isEmpty ? renderSetupPage(locale) : renderLoginPage(locale);
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(html);
     }
   };
   const identity = createWebIdentity(ctx, store);
   const gatewayHandler = createGatewayHandler(ctx, gatewayConfig, store, identity);
-  ctx.effect(() => ctx.webServer.register(loginPageRoute), "dsh-login: /login");
-  ctx.effect(() => ctx.webServer.register({
+  const safeRegister = (label, route) => {
+    try {
+      ctx.effect(() => {
+        try {
+          return ctx.webServer.register({ ...route, auth: "anonymous" });
+        } catch (error) {
+          logWarn(`dsh-login: could not register ${label} (native routes unaffected): ${String(error)}`);
+          return () => {
+          };
+        }
+      }, label);
+    } catch (error) {
+      logWarn(`dsh-login: failed to schedule route ${label}: ${String(error)}`);
+    }
+  };
+  safeRegister("dsh-login: /login", loginPageRoute);
+  safeRegister("dsh-login: /api/auth/setup", {
     kind: "exact",
     path: "/api/auth/setup",
     auth: "anonymous",
     handler: createSetupHandler(loginDeps)
-  }), "dsh-login: /api/auth/setup");
-  ctx.effect(() => ctx.webServer.register({
+  });
+  safeRegister("dsh-login: /api/auth/login", {
     kind: "exact",
     path: "/api/auth/login",
     auth: "anonymous",
     handler: createLoginHandler(loginDeps)
-  }), "dsh-login: /api/auth/login");
-  ctx.effect(() => ctx.webServer.register({
+  });
+  safeRegister("dsh-login: /api/auth/logout", {
     kind: "exact",
     path: "/api/auth/logout",
     auth: "anonymous",
     handler: createLogoutHandler(store)
-  }), "dsh-login: /api/auth/logout");
-  ctx.effect(() => ctx.webServer.register({
+  });
+  safeRegister("dsh-login: /logout", {
     kind: "exact",
     path: "/logout",
     auth: "anonymous",
     handler: createLogoutRedirectHandler(store)
-  }), "dsh-login: /logout");
-  for (const route of createAdminRoutes({ users, store, hosts, defaultWorkspaceSetting, remoteWebUiSetting, sidebarSetting, remoteWebUiCompat, onRemoteWebUiApply: (enabled) => applyWithRetry(remoteWebUiCompat, enabled, config.remoteWebUiPublicBaseUrl, 3, 50) })) {
-    ctx.effect(() => ctx.webServer.register({ ...route, auth: "anonymous" }), `dsh-login: ${route.path}`);
-  }
-  const bootCompat = applyWithRetry(remoteWebUiCompat, remoteWebUiSetting.get(), config.remoteWebUiPublicBaseUrl);
-  void bootCompat;
-  ctx.effect(
-    () => registerGatewayFallback(ctx.webServer, gatewayHandler, store, identity),
-    "dsh-login: gateway fallback"
-  );
-  ctx.effect(
-    () => ctx.on("webserver/request", createRootRouteListener(gatewayHandler)),
-    "dsh-login: root route hook"
-  );
-  ctx.inject(["connection", "connection.authentication"], (fork) => {
-    fork.effect(
-      () => identity.register(fork.connection),
-      "dsh-login: connection authentication provider"
-    );
   });
+  for (const route of createAdminRoutes({
+    users,
+    store,
+    hosts,
+    defaultWorkspaceSetting,
+    remoteWebUiSetting,
+    sidebarSetting,
+    remoteWebUiCompat,
+    onRemoteWebUiApply: (enabled) => applyWithRetry(remoteWebUiCompat, enabled, config.remoteWebUiPublicBaseUrl, 3, 50).catch(() => "unregistered")
+  })) {
+    safeRegister(`dsh-login: ${route.path}`, { ...route, auth: "anonymous" });
+  }
+  try {
+    void applyWithRetry(remoteWebUiCompat, remoteWebUiSetting.get(), config.remoteWebUiPublicBaseUrl).catch((error) => logWarn(`dsh-login: remote-web-ui compat background apply failed: ${String(error)}`));
+  } catch (error) {
+    logWarn(`dsh-login: remote-web-ui compat init failed: ${String(error)}`);
+  }
+  try {
+    ctx.effect(
+      () => ctx.on("webserver/request", createPageGateListener({
+        store,
+        identity,
+        config: { distIndex: gatewayConfig.distIndex, uiRoleGate: gatewayConfig.uiRoleGate },
+        gatewayHandler,
+        webServer: ctx.webServer,
+        logger: { warn: logWarn }
+      }), { prepend: true }),
+      "dsh-login: page gate"
+    );
+  } catch (error) {
+    logWarn(`dsh-login: could not attach page gate: ${String(error)}`);
+  }
+  try {
+    if (!nativeWebRuntimeConfigured(ctx)) ensureWebApp(ctx, config.trustedHosts);
+  } catch {
+  }
+  try {
+    ctx.inject(["connection", "connection.authentication"], (fork) => {
+      fork.effect(
+        () => {
+          try {
+            return identity.register(fork.connection);
+          } catch (error) {
+            logWarn(`dsh-login: connection authentication provider failed: ${String(error)}`);
+            return () => {
+            };
+          }
+        },
+        "dsh-login: connection authentication provider"
+      );
+    });
+  } catch (error) {
+    logWarn(`dsh-login: connection provider injection failed: ${String(error)}`);
+  }
   if (config.apiBridgeAuth) {
     const reported = /* @__PURE__ */ new Set();
     const reportUnknownMethod = (method, username) => {
       if (reported.has(method)) return;
       reported.add(method);
-      const message = `dsh-login: /api/${method} was denied for '${username}' but is not part of the DSH ${WIRE_SURFACE_DSH_VERSION} wire surface this build knows \u2014 upstream may have renamed it; refresh src/api-filter.ts (node scripts/dump-wire-surface.mjs)`;
-      const logger = ctx.logger;
-      if (typeof logger?.warn === "function") logger.warn(message);
-      else console.warn(message);
+      logWarn(`dsh-login: /api/${method} was denied for '${username}' but is not part of the DSH ${WIRE_SURFACE_DSH_VERSION} wire surface this build knows \u2014 upstream may have renamed it; refresh src/lib/api-filter.ts (node scripts/dump-wire-surface.mjs)`);
     };
     const ownedProvider = (username) => probeOwnedSessionIds(username, ownership, createHostSessionSource(ctx));
     ctx.effect(
@@ -3965,11 +5275,6 @@ function apply(ctx, config) {
     );
   }
   if (config.apiBridgeAuth) {
-    const warnLog = (message) => {
-      const logger = ctx.logger;
-      if (typeof logger?.warn === "function") logger.warn(message);
-      else console.warn(message);
-    };
     const guardDeps = {
       store,
       ownership,
@@ -3977,11 +5282,29 @@ function apply(ctx, config) {
     };
     ctx.inject(["connection", "typertGateway"], (fork) => {
       fork.effect(() => {
-        const uninstallAdmit = installAdmitShadow(fork.connection, guardDeps, warnLog);
-        const uninstallDispatch = installDispatchShadows(tryGetService(fork, "typertGateway"), guardDeps, warnLog);
+        let uninstallAdmit = () => {
+        };
+        let uninstallDispatch = () => {
+        };
+        try {
+          uninstallAdmit = installAdmitShadow(fork.connection, guardDeps, logWarn);
+        } catch (error) {
+          logWarn(`dsh-login: admit shadow skipped: ${String(error)}`);
+        }
+        try {
+          uninstallDispatch = installDispatchShadows(tryGetService(fork, "typertGateway"), guardDeps, logWarn);
+        } catch (error) {
+          logWarn(`dsh-login: dispatch shadow skipped: ${String(error)}`);
+        }
         return () => {
-          uninstallAdmit();
-          uninstallDispatch();
+          try {
+            uninstallAdmit();
+          } catch {
+          }
+          try {
+            uninstallDispatch();
+          } catch {
+          }
         };
       }, "dsh-login: dispatch-seam guard");
     });
@@ -3992,7 +5315,10 @@ function apply(ctx, config) {
     table.push({ kind: "script", placement: "head", text: sessionBaselineScript });
   }), "dsh-login: capability baseline injection");
   ctx.effect(() => () => {
-    identity.disposeAll();
+    try {
+      identity.disposeAll();
+    } catch {
+    }
     return Promise.all([store.flush(), ownership.flush(), hosts.flush(), defaultWorkspaceSetting.flush(), remoteWebUiSetting.flush(), sidebarSetting.flush()]);
   }, "dsh-login: sessions + ownership + hosts + settings flush");
 }

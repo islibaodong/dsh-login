@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-25 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-26 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -797,3 +797,49 @@ suite **25 files / 326 tests green** (imports 30/30, legacy runner 40, `dist/` b
 Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ships today; arbitrary
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
 boundary), and every dsh-login user is still an **owner Peer**.
+
+### 2026-12-26 — scheduled watch at DSH 0.4.0-alpha.1 (dsh-login 0.3.33 released)
+
+No newer upstream DSH release after `0.4.0-alpha.1` (published `2026-12-23T13:50:08Z`; npm
+`@deepseek-ai/dsh` dist-tags `latest=0.3.0-rc.4`, `next=0.3.0-rc.5`, `alpha=0.4.0-alpha.1`).
+dsh-login **0.3.33** (host-safe startup hardening) was verified on a packed tarball against DSH
+`0.4.0-alpha.1` and published to npm + tagged `v0.3.33`; `master` pushed and CI verified.
+
+Today's re-checks at `0.4.0-alpha.1`:
+
+- **No native local human accounts or roles.** `PrincipalMap` base still declares only `owner`
+  (`packages/typert/protocol/src/types.ts:455-461`, entry at `:457`). Non-owner principal kinds
+  still come only from module augmentations for LiveShare's `share-viewer` (experimental,
+  `packages/experimental/liveshare/src/host/viewer-principal.ts:16-35`, Relay-asserted
+  `providerId`/`tenantId`/`subjectId` triple, `displayName` attribution-only) and `device-hub`
+  devices — not people, and not attached to dsh-login accounts.
+- **Remote-access RBAC still never gates owner principals.**
+  `remoteAccess.registerPolicy(kind, policy)` still rejects `'owner'`
+  (`packages/api/remote-access/src/index.ts:153` and `packages/api/gateway/src/index.ts:478`),
+  so adopting it for dsh-login users would require minting a new non-owner principal kind and
+  re-plumbing every bridge/dispatch assumption (dsh-login's `USER_ALLOWED` allow-list and
+  ownership sidecar would still have to do the work, since remote-access policies are opt-in
+  per package, not an exhaustive 346-method policy).
+- **Wire surface unchanged and exhaustive.** Re-dump on the built DSH checkout: **346** methods,
+  buckets **159 user / 186 admin / 1 host-internal** (identical to `0.3.32`; fixture matches).
+  Filtering all 346 method names for `principal|user|role|auth|multi|team|member` yields only
+  `agentTeams.setEnabled`, `dynamicCordisRunner.settleUserRun`, `subagents.interruptByUser`,
+  `subagents.selectModelByUser`, and `userQuestions.answer` / `attachWait` / `holdTimeout` /
+  `watchTimeout` — zero upstream multi-user account/role management endpoints.
+- **Plugin-side role gate re-verified live on 0.4.0-alpha.1.** `GET /api/auth/capabilities`
+  advertises 345 methods to admin vs 159 to an ordinary user (strict subset, plus `username` /
+  `isAdmin`); `applyUiGate` / `filterBootGraph` transforms the real native `webServer.readResource`
+  HTML boot graph correctly (`entries` and `batches[].entries` trimmed together; `<base href="./">`
+  and `<script>globalThis["__DSH_BOOT__"] = ` marker intact). All three seams (`uiRoleGate` on
+  `webserver/request` index serving, `apiBridgeAuth` on `connection/request`, and
+  `dispatch-guard` on `dispatchRpc`/`openWireStream`) still resolve to `isAdmin` and remain
+  aligned.
+
+Verdict unchanged (§4 condition (a) still unmet): **can** whole-UI be controlled by role today?
+Yes — for dsh-login's own roles, without upstream changes: the binary admin/ordinary whole-UI gate
+already ships on by default (`uiRoleGate`), and arbitrary named roles are the additive §2 work
+(≈1–2 days, dominated by tests and the settings-panel role editor; one shared `rolePolicy.ts` must
+drive page `applyUiGate`, bridge `apiBridgeAuth` and `dispatch-guard` so hidden UI never means open
+API). Bounds stay per-package granularity, presentation-only security (the `/api` allow-list is the
+boundary), and dev-mode HMR re-sync bypass. Per §4 we do not implement named roles on speculation;
+every dsh-login user remains an **owner Peer**.
