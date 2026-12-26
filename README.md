@@ -34,7 +34,7 @@ The DSH Web GUI ships with **no login** — it assumes a single user on localhos
 | dsh-login version | Target DSH (`engines.dsh` / peer gate) | Required Node | Runtime posture |
 |---|---|---|---|
 | **0.3.34** (current) | `>=0.4.0-alpha.1 <0.5.0-0` (verified on `0.4.0-alpha.1`) | `^24.22.3 \|\| >=26.13.1` | Native `web-runtime` / `frontend-static` / `connection` stay enabled and own the fallback seat; unloading or skipping dsh-login leaves native `dsh web` fully working. Reproducible `dist/` builds independent of local checkout paths |
-| **0.3.32** (pin for older DSH) | No `engines.dsh` field; peer ranges cover `0.1.5` … `0.4.0-alpha.1`. Use on DSH **`<0.4.0-alpha.1`** (`0.3.0-rc.x` and earlier supported lines) | `^22.19.0 \|\| >=24.0.0` | Disables `web-runtime` and claims the fallback seat via `registerFallback()`. Do **not** use on DSH `<0.4.0-alpha.1` for 0.3.34 — its `engines.dsh` gate makes DSH skip 0.3.34 cleanly |
+| **0.3.32** (pin for older DSH) | No `engines.dsh` field; peer ranges cover `0.1.5` … `0.4.0-alpha.1`. Use on DSH **`<0.4.0-alpha.1`** (`0.3.0-rc.x` and earlier supported lines) | `^22.19.0 \|\| >=24.0.0` | Disables `web-runtime` and claims the fallback seat via `registerFallback()`. Do **not** install 0.3.34 on DSH `<0.4.0-alpha.1` — its `engines.dsh` gate makes DSH skip 0.3.34 cleanly |
 
 - **DSH `0.4.0-alpha.1` (or any `>=0.4.0-alpha.1 <0.5.0-0` host):** run Node **24.22.3+** (`D:\NVM` / nvm / fnm switch before starting DSH if your default Node is older), then:
   ```bash

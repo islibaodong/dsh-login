@@ -806,8 +806,8 @@ dsh-login **0.3.33** (host-safe startup hardening) passed local live checks, but
 built on a machine whose `tsconfig.json` `paths` pointed at a local `E:/code/deepseek-harness`
 checkout, failing CI's `git diff --exit-code -- dist/` reproducibility gate. It was superseded the
 same day by **0.3.34** (`tsconfigRaw` build isolation + sourcemap-source release gate), published to
-npm after CI went green, tagged `v0.3.34` (GitHub Release `v0.3.34`); deprecate on npm attempted
-(documented in README if registry rejects it). Both `0.3.33` and `0.3.34` tarballs were
+npm after CI went green, tagged `v0.3.34` (GitHub Release `v0.3.34`); `0.3.33` was deprecated on
+npm (`npm deprecate` exit 0, registry `deprecated` field verified pointing to `0.3.34`). Both `0.3.33` and `0.3.34` tarballs were
 live-verified against DSH `0.4.0-alpha.1` (packed `0.3.34` tarball: **26/26 checks** on isolated
 `DSH_HOME`); suite **29 files / 380 tests** green.
 
