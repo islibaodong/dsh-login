@@ -1,5 +1,7 @@
 # 0.3.33 — Host-safe startup hardening (不中断宿主的插件设计)
 
+> **发布状态（2026-12-26 更新）：** 本文设计目标与架构改动在 `0.3.33` 落地，但 `0.3.33` 提交时因构建机 `tsconfig.json` `paths` 指向本机 `E:/code/deepseek-harness` checkout，esbuild 构建的 `dist/` 在 CI 上不一致，未通过 CI 的 `git diff --exit-code -- dist/` 门禁。现已用 **`0.3.34`**（`tsconfigRaw` 隔离 `paths` + `assert:release` sourcemap 越界门禁）修复并在 CI 通过后发布到 npm、打 tag `v0.3.34`（`0.3.33` 在 npm 标记 deprecated / 在 README 标记弃用）。**安装/升级请直接使用 `0.3.34`**（下面命令中的 `0.3.33` 同步替换为 `0.3.34` 即可）。
+
 **目标：** 即使 DSH 升级后出现不兼容、宿主跳过本插件、或插件内部发生异常，也绝不导致 `dsh web` 进程退出（`exit 1`）或 Web UI 无法访问（`/` 404 / 无密码裸奔）。
 
 ## 根因回顾
@@ -154,4 +156,4 @@ webserver/request waterfall (prepend: true)
 - `GET /login` → `404`（证明 dsh-login 路由确实完全卸载）。
 - 带原生 cookie 调 `POST /api/pluginManager/listPlugins` → `200 ok:true`（243 个 Loader 行，`web-runtime`/`webserver`/`connection`/`remote-connection` 全部 `active`，无 `dsh-login` 行）。
 
-**结论：** 0.3.33 兑现「永不把宿主拖到 exit 1 / 404」的设计目标；包已于 2026-12-26 发布到 npm（`@islibaodong/dsh-login@0.3.33`）并打 tag `v0.3.33`。
+**结论：** 0.3.33 兑现「永不把宿主拖到 exit 1 / 404」的设计目标；其 npm 包已于 2026-12-26 发布为 `@islibaodong/dsh-login@0.3.33`（tag `v0.3.33`），同日因构建可复现性问题由 **`0.3.34`**（npm `@islibaodong/dsh-login@0.3.34`、tag `v0.3.34`）正式取代。

@@ -107,13 +107,14 @@ gh pr create --repo awesome-dsh-plugin/awesome-dsh-plugin --base main \
    ```json
    "files": ["src", "dist", "cordis.patch.yml", "screenshots.json", "LICENSE", "README.md", "README.zh.md"]
    ```
-3. 预构建产物必须已提交（我们的 `dist/client.js` 在 git 里，无构建脚本 → 源码/npm
-   安装都不需要 allowBuilds）。
+3. 预构建产物必须已提交：`dist/index.js`（含 `.map`）和 `dist/client.js` 都是生成物且提交进 git
+   （`npm run build` 生成，`prepack` 会跑 `npm run build && npm run assert:release`），因此从
+   npm 安装插件时**不需要 allowBuilds 构建授权**。
 
 ### 发布命令
 
 ```bash
-npm pack --dry-run        # 先看包内容（23 文件 / 120.9 kB 为正常）
+npm pack --dry-run        # 先看包内容（只看 files 白名单内容，不能出现 node_modules / tests / .env）
 npm publish --access public --registry=https://registry.npmjs.org
 ```
 
@@ -128,7 +129,7 @@ npm publish --access public --registry=https://registry.npmjs.org
    - 没有验证器 App 时走 **granular access token**：
      npmjs.com → Settings → Access Tokens → Granular Access Token：
      Read and write + 勾 `@islibaodong` scope + **启用 bypass 2FA**。
-     然后临时 npmrc 发布（用完即删 + 网页端 Revoke token）：
+     然后临时 npmrc 发布（临时文件用完即删；token 是否撤销见下方修订说明）：
      ```bash
      cat > .npmrc.publish <<EOF
      //registry.npmjs.org/:_authToken=npm_xxx
@@ -136,6 +137,11 @@ npm publish --access public --registry=https://registry.npmjs.org
      npm publish --access public --registry=https://registry.npmjs.org --userconfig .npmrc.publish
      rm .npmrc.publish
      ```
+      > **2026-12 起修订（覆盖上面"用完 Revoke token"的旧做法）：**
+      > 本仓库 `.env`（已 gitignore）中的 `NPM_ACCESS_TOKENS` 是**定时自动发布巡检长期使用的持久 token**，
+      > **发布后千万不要在 npm 网页端 Revoke 它**，否则后续定时任务自动发布会 401/403。
+      > 用完即删的是**临时 `.npmrc` 文件**（放在 `$env:TEMP` 下、仓库目录之外，`finally` 里删除），
+      > token 本身只在内存与临时文件里短暂存在，**永不打印到 stdout/日志、永不写进 git 跟踪文件**。
    - 环境变量方式 `NPM_CONFIG_//registry.../:_authToken` 在 bash 里非法（变量名带斜杠），
      必须走 npmrc 文件。
 
@@ -143,6 +149,49 @@ npm publish --access public --registry=https://registry.npmjs.org
 
 4. 发布后无需通知市场：probe-npm 从 registry 自动采集，**yml 里手写 `npm:` 字段
    会被校验拒收**。
+
+5. **`--userconfig` 会覆盖掉用户级 `.npmrc` 的全部配置（含 `cache`）**（2026-12-26 实测）：
+   本机用户 `.npmrc` 配置了 `cache=E:\dev-cache\npm-cache`，一旦传 `--userconfig <临时文件>`，
+   npm 只读该临时文件，缓存回退到默认目录（可能报缓存权限错误或重新拉元数据）。临时 npmrc 应写全：
+   ```ini
+   registry=https://registry.npmjs.org/
+   cache=E:\dev-cache\npm-cache
+   //registry.npmjs.org/:_authToken=${NPM_ACCESS_TOKENS}
+   ```
+   （`cache` 路径按本机实际 npm 缓存目录填写。）
+
+6. **必须先等 CI 绿再 `npm publish`；不要指望事后补救同版本**（2026-12-26 `0.3.33` 教训）：
+   `0.3.33` 在 CI 结果出来前就执行了 `npm publish`，随后 CI 的 `git diff --exit-code -- dist/`
+   失败（见下条）。npm 版本号不可覆盖，只能升 `0.3.34` 修复并 deprecate 旧版。正确顺序固定为：
+   `本地全套测试/build/assert:release` → `commit + push master + push tag vX.Y.Z` →
+   `gh run list / gh run watch` 确认 CI 全绿 → `npm publish` → 创建 GitHub Release（引用绿 CI 链接）。
+
+7. **`tsconfig.json` `paths` 会让 esbuild 在本地与 CI 打出不同的 `dist/`**（2026-12-26 实测根因）：
+   本仓库 `tsconfig.json` 用 `paths` 把 `@deepseek-ai/*` 指到 `E:/code/deepseek-harness` 仅供类型检查；
+   但 esbuild 默认读取 `tsconfig.json` 并把 `paths` 用于**运行时模块解析**——在存在该 checkout 的
+   机器上会把 `@deepseek-ai/*` 从 checkout 源码打进 `dist/index.js` 并写入 checkout 绝对路径的
+   sourcemap `sources`，而 CI 上没有 `E:/code/deepseek-harness`，于是 `dist/` 不一致。
+   - 修复：`scripts/build-host.mjs` 传 `tsconfigRaw`（去掉 `paths`）；
+     `scripts/assert-release-lib.mjs` 校验 `dist/index.js.map` 的 `sources` 全部在仓库 `src/` 内
+     （拒绝盘符/UNC 绝对路径与越出仓库的 `../`）；
+     跨机验证：`npm run build` 后确认连续两次构建字节一致，且 `git diff --exit-code -- dist/` 为 0。
+
+8. **npm registry 异步处理，`+ pkg@ver` 与立刻 `npm view` 都不可信**（2026-12-26 实测）：
+   - `npm publish` 退出码 0 并打印 `+ @islibaodong/dsh-login@0.3.33` 只代表上传请求被受理，
+     **不代表包文档已经可读**：实测发布成功后立即 `npm view` 连续约 **5 分钟**返回 `404 Not Found`
+     （或查到旧版），官方 `https://registry.npmjs.org/@islibaodong%2fdsh-login` 的
+     `dist-tags.latest` / `time` 和 tarball CDN 也是约 5 分钟后才同步完成。
+   - 发布后写轮询循环（预算 **8–10 分钟**），每 15–20s 拉一次**官方** packument（带
+     `Cache-Control: no-cache`，不要用 npmmirror 镜像判断）：确认 `dist-tags.latest === '<版本号>'`
+     且对应 `dist.tarball` URL HEAD/GET 返回 `200`，再宣布发布完成。不要只盯 `npm view` 单次失败重发。
+
+9. **bypass-2FA token 的弃用公告与 `npm deprecate` 权限**（2026-12-26 实测）：
+   - 用 `bypass 2FA` granular token 直接 `npm publish` 时，npm 会输出弃用提醒（未来强制 staged
+     publishing 时需改走 `npm stage publish` 等流程）；当前对本包直接 `publish` 仍正常成功。
+   - `npm deprecate` 走的是另一条写接口，bypass-2FA token 若未开放该接口权限可能返回 `403`。
+     对 supersede 的旧版本（如 `0.3.33`）**尝试一次** deprecate（同样用 `$env:TEMP` 临时 npmrc，
+     `finally` 删除）：成功最好；若 403 则如实记录"deprecate 因权限被拒"，**不影响已成功的 `publish`**，
+     并在 README 兼容表里明确标注旧版不要用。
 
 ---
 

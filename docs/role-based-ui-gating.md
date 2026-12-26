@@ -798,12 +798,18 @@ Verdict unchanged (§4 condition (a) still unmet): the binary whole-UI gate ship
 named roles remain the §2 work (≈1–2 days, presentation-only, `/api` allow-list is the real
 boundary), and every dsh-login user is still an **owner Peer**.
 
-### 2026-12-26 — scheduled watch at DSH 0.4.0-alpha.1 (dsh-login 0.3.33 released)
+### 2026-12-26 — scheduled watch at DSH 0.4.0-alpha.1 (dsh-login 0.3.34 released; supersedes 0.3.33)
 
 No newer upstream DSH release after `0.4.0-alpha.1` (published `2026-12-23T13:50:08Z`; npm
 `@deepseek-ai/dsh` dist-tags `latest=0.3.0-rc.4`, `next=0.3.0-rc.5`, `alpha=0.4.0-alpha.1`).
-dsh-login **0.3.33** (host-safe startup hardening) was verified on a packed tarball against DSH
-`0.4.0-alpha.1` and published to npm + tagged `v0.3.33`; `master` pushed and CI verified.
+dsh-login **0.3.33** (host-safe startup hardening) passed local live checks, but its `dist/` had been
+built on a machine whose `tsconfig.json` `paths` pointed at a local `E:/code/deepseek-harness`
+checkout, failing CI's `git diff --exit-code -- dist/` reproducibility gate. It was superseded the
+same day by **0.3.34** (`tsconfigRaw` build isolation + sourcemap-source release gate), published to
+npm after CI went green, tagged `v0.3.34` (GitHub Release `v0.3.34`); deprecate on npm attempted
+(documented in README if registry rejects it). Both `0.3.33` and `0.3.34` tarballs were
+live-verified against DSH `0.4.0-alpha.1` (packed `0.3.34` tarball: **26/26 checks** on isolated
+`DSH_HOME`); suite **29 files / 380 tests** green.
 
 Today's re-checks at `0.4.0-alpha.1`:
 

@@ -21,13 +21,20 @@ function hasExternalDshImport(bundleText) {
   return patterns.some(pattern => pattern.test(bundleText))
 }
 
+function isRepoLocalMapSource(source) {
+  return typeof source === 'string' && (source.startsWith('../src/') || source.startsWith('../node_modules/'))
+}
+
 /**
  * Assert that a built dsh-login release cannot pull a private copy of DSH core
  * into a profile, cannot be rejected/misjudged by DSH's host compatibility
  * gate, and carries zero external `@deepseek-ai/*` imports in `dist/index.js`.
+ * When `hostMapSources` (from `dist/index.js.map` `sources`) is provided, also
+ * asserts every mapped source lives under repo `src/` or `node_modules/` — i.e.
+ * esbuild did not follow tsconfig `paths` into a local sibling checkout.
  * Throws `Error` with a descriptive field name on violation.
  */
-export function assertReleaseSurface({ pkg, hostBundle }) {
+export function assertReleaseSurface({ pkg, hostBundle, hostMapSources }) {
   if (pkg === null || typeof pkg !== 'object') throw new Error('package.json must be an object')
   if (isNonEmptyPlainObject(pkg.dependencies)) {
     throw new Error(`package.json dependencies must be empty (host resolves runtime packages): found ${Object.keys(pkg.dependencies).join(', ')}`)
@@ -49,5 +56,14 @@ export function assertReleaseSurface({ pkg, hostBundle }) {
   }
   if (hasExternalDshImport(hostBundle)) {
     throw new Error('dist/index.js must not contain external @deepseek-ai/* imports or requires (bundle them or erase to type-only)')
+  }
+  if (hostMapSources !== undefined) {
+    if (!Array.isArray(hostMapSources) || hostMapSources.length === 0) {
+      throw new Error('sourcemap (dist/index.js.map) sources must be a non-empty array')
+    }
+    const outside = hostMapSources.filter(source => !isRepoLocalMapSource(source))
+    if (outside.length > 0) {
+      throw new Error(`sourcemap (dist/index.js.map) sources must stay inside repo src/ or node_modules/ (tsconfig paths leakage?): ${outside.slice(0, 3).join(', ')}`)
+    }
   }
 }

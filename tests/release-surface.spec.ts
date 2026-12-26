@@ -108,9 +108,49 @@ describe('release surface (package manifest, patch, release gate)', () => {
 
   it('the built dist/index.js and package.json pass assertReleaseSurface', () => {
     const { assertReleaseSurface } = require('../scripts/assert-release-lib.mjs') as {
-      assertReleaseSurface: (input: { pkg: ReleasePackageJson; hostBundle: string }) => void
+      assertReleaseSurface: (input: { pkg: ReleasePackageJson; hostBundle: string; hostMapSources?: string[] }) => void
     }
     const hostBundle = readFileSync(resolve(rootDir, 'dist/index.js'), 'utf8')
     expect(() => assertReleaseSurface({ pkg, hostBundle })).not.toThrow()
+  })
+
+  it('build-host.mjs isolates esbuild from tsconfig paths so local and CI builds resolve node_modules', () => {
+    const script = readFileSync(resolve(rootDir, 'scripts/build-host.mjs'), 'utf8')
+    expect(script).toContain('tsconfigRaw')
+  })
+
+  it('assertReleaseSurface rejects sourcemaps that escape into sibling checkouts via tsconfig paths', () => {
+    const { assertReleaseSurface } = require('../scripts/assert-release-lib.mjs') as {
+      assertReleaseSurface: (input: { pkg: ReleasePackageJson; hostBundle: string; hostMapSources?: string[] }) => void
+    }
+    const goodPkg: ReleasePackageJson = {
+      version: '0.3.34',
+      engines: { node: '^24.22.3 || >=26.13.1', dsh: '>=0.4.0-alpha.1 <0.5.0-0' },
+      dependencies: {},
+      peerDependencies: {},
+    }
+    const cleanSources = [
+      '../src/index.ts',
+      '../src/config.ts',
+      '../node_modules/@deepseek-ai/schemastery/lib/index.mjs',
+      '../node_modules/@deepseek-ai/cosmokit/lib/index.mjs',
+    ]
+    expect(() => assertReleaseSurface({ pkg: goodPkg, hostBundle: 'export const x = 1\n', hostMapSources: cleanSources })).not.toThrow()
+    expect(() =>
+      assertReleaseSurface({
+        pkg: goodPkg,
+        hostBundle: 'export const x = 1\n',
+        hostMapSources: ['../src/index.ts', '../../deepseek-harness/vendor/schemastery/src/index.ts'],
+      }),
+    ).toThrow(/sourcemap/i)
+    expect(() => assertReleaseSurface({ pkg: goodPkg, hostBundle: 'export const x = 1\n', hostMapSources: [] })).toThrow(/sourcemap/i)
+  })
+
+  it('the committed host sourcemap sources stay inside repo src/ and node_modules/ (no tsconfig paths leakage)', () => {
+    const map = JSON.parse(readFileSync(resolve(rootDir, 'dist/index.js.map'), 'utf8')) as { sources: string[] }
+    expect(Array.isArray(map.sources)).toBe(true)
+    for (const source of map.sources) {
+      expect(source.startsWith('../src/') || source.startsWith('../node_modules/'), `unexpected map source ${source}`).toBe(true)
+    }
   })
 })

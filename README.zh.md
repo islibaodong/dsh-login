@@ -27,30 +27,32 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 ---
 ## 当前状态
 
-**当前版本：`@islibaodong/dsh-login@0.3.33`** —— 跟随 DSH **0.4.0-alpha.1**（宿主门禁 `engines.dsh: >=0.4.0-alpha.1 <0.5.0-0`）；全量测试 **29 文件 / 377 用例**全绿，CI 绿，并已在打包的 `0.3.33` tarball 上对真实 DSH `0.4.0-alpha.1` 完成实测验收（2026-12-26）。
+**当前版本：`@islibaodong/dsh-login@0.3.34`** —— 跟随 DSH **0.4.0-alpha.1**（宿主门禁 `engines.dsh: >=0.4.0-alpha.1 <0.5.0-0`）；全量测试 **29 文件 / 380 用例**全绿，CI 绿，并已在打包的 `0.3.34` tarball 上对真实 DSH `0.4.0-alpha.1` 完成 **26/26 项实测验收**（2026-12-26）。本版取代 `0.3.33`（构建可复现性修复；`0.3.33` 已在 npm 标记 deprecated）。
 
 ### 版本兼容、安装与升级
 
 | dsh-login 版本 | 目标 DSH（`engines.dsh` / peer 门禁） | Node 要求 | 运行姿态 |
 |---|---|---|---|
-| **0.3.33**（当前） | `>=0.4.0-alpha.1 <0.5.0-0`（实测 `0.4.0-alpha.1`） | `^24.22.3 \|\| >=26.13.1` | 原生 `web-runtime` / `frontend-static` / `connection` 全部保持启用并持有 fallback 席位；卸载或跳过 dsh-login 后原生 `dsh web` 完整可用 |
-| **0.3.32**（旧宿主请锁定此版） | 无 `engines.dsh` 字段；peer 范围覆盖 `0.1.5` … `0.4.0-alpha.1`。仅用于 DSH **`<0.4.0-alpha.1`**（`0.3.0-rc.x` 及更早受支持版本） | `^22.19.0 \|\| >=24.0.0` | 旧架构：在补丁中禁用 `web-runtime` 并通过 `registerFallback()` 抢占 fallback 席位 |
+| **0.3.34**（当前） | `>=0.4.0-alpha.1 <0.5.0-0`（实测 `0.4.0-alpha.1`） | `^24.22.3 \|\| >=26.13.1` | 原生 `web-runtime` / `frontend-static` / `connection` 全部保持启用并持有 fallback 席位；卸载或跳过 dsh-login 后原生 `dsh web` 完整可用。`dist/` 构建与本地 checkout 路径无关、可复现 |
+| **0.3.32**（旧宿主请锁定此版） | 无 `engines.dsh` 字段；peer 范围覆盖 `0.1.5` … `0.4.0-alpha.1`。仅用于 DSH **`<0.4.0-alpha.1`**（`0.3.0-rc.x` 及更早受支持版本） | `^22.19.0 \|\| >=24.0.0` | 旧架构：在补丁中禁用 `web-runtime` 并通过 `registerFallback()` 抢占 fallback 席位。请勿给 `<0.4.0-alpha.1` 旧宿主安装 0.3.34——它的 `engines.dsh` 门禁会让 DSH 自动跳过 |
 
 - **DSH `0.4.0-alpha.1`（或任何 `>=0.4.0-alpha.1 <0.5.0-0` 宿主）：** 先把 Node 切到 **24.22.3+**（若默认 Node 较旧，先通过 nvm/fnm 等切换后再启动 DSH），再安装：
   ```bash
-  dsh plugin --profile web add @islibaodong/dsh-login          # 最新版（0.3.33+）
+  dsh plugin --profile web add @islibaodong/dsh-login          # 最新版（0.3.34+）
   # 或显式锁定：
-  dsh plugin --profile web add @islibaodong/dsh-login@0.3.33
+  dsh plugin --profile web add @islibaodong/dsh-login@0.3.34
   ```
-- **旧版 DSH（`<0.4.0-alpha.1`，如 `0.3.0-rc.x`）：** 务必显式锁定 `0.3.32`——0.3.33 发布后不要再用 `@latest`：
+- **旧版 DSH（`<0.4.0-alpha.1`，如 `0.3.0-rc.x`）：** 务必显式锁定 `0.3.32`——0.3.34 及以后不要用 `@latest`：
   ```bash
   dsh plugin --profile web add @islibaodong/dsh-login@0.3.32
   ```
-- **从 `dsh-login ≤ 0.3.32` 升级到 `0.3.33` 的存量 profile：** 旧版把 `@deepseek-ai/dsh` 写在 `dependencies` 并带一长串 `peerDependencies`，可能在 `<profile>/node_modules` 里残留旧版 `@deepseek-ai/*` 核心包并遮蔽宿主包。请先关闭 `dsh web`，执行 `dsh plugin --profile web remove @islibaodong/dsh-login` 后再执行 `dsh plugin --profile web add @islibaodong/dsh-login@0.3.33`（不要在 DSH 托管的 profile 里手动跑 `pnpm install --force`），并检查用户层 `<profile>/cordis.patch.yml` 是否残留 `- id: web-runtime` / `disabled: true` 或手写 `takeOverWebRuntime: true` 覆盖。完整清理说明见 [`docs/adapt-dsh-0.3.33-resilience.md`](docs/adapt-dsh-0.3.33-resilience.md)。
+- **为什么不再用 `0.3.33`：** `0.3.33` 运行时本身正常（同样通过了真机实测），但它的 `dist/` 在有本地 `E:/code/deepseek-harness` checkout 的机器上构建，esbuild 跟随 `tsconfig.json` 的 `paths` 把本机源码打进了产物/sourcemap，导致 CI 上构建出的 `dist/` 与提交不一致，`git diff --exit-code -- dist/` 门禁失败。`0.3.34` 用 `tsconfigRaw` 隔离了 `paths`，并在 `assert:release` 中拒绝越界 sourcemap sources，确保先过 CI 再发布。`0.3.33` 用户直接升级到 `0.3.34` 即可。
+- **从 `dsh-login ≤ 0.3.32` 升级到 `0.3.34` 的存量 profile：** 旧版把 `@deepseek-ai/dsh` 写在 `dependencies` 并带一长串 `peerDependencies`，可能在 `<profile>/node_modules` 里残留旧版 `@deepseek-ai/*` 核心包并遮蔽宿主包。请先关闭 `dsh web`，执行 `dsh plugin --profile web remove @islibaodong/dsh-login` 后再执行 `dsh plugin --profile web add @islibaodong/dsh-login@0.3.34`（不要在 DSH 托管的 profile 里手动跑 `pnpm install --force`），并检查用户层 `<profile>/cordis.patch.yml` 是否残留 `- id: web-runtime` / `disabled: true` 或手写 `takeOverWebRuntime: true` 覆盖。完整清理说明见 [`docs/adapt-dsh-0.3.33-resilience.md`](docs/adapt-dsh-0.3.33-resilience.md)。
 
 ### 最近更新
 
-- **0.3.33 — 启动不中断（host-safe）加固：不再禁用 `web-runtime`、零宿主依赖、宿主版本门禁。** 移除 `dependencies`（含 `@deepseek-ai/dsh`）与全部 `peerDependencies`（`schemastery` 内联打包进 `dist/index.js`），改用 `engines.dsh` 让 DSH 在不兼容时自动跳过本 bundle 而非带毒启动；`cordis.patch.yml` 不再禁用 `web-runtime`，dsh-login 不再抢占 fallback 席位，改为在 `webserver/request` 瀑布做页面门禁（原生 `frontend-static` 继续提供首页/静态资源，`connection` 继续管理 `/api` 与 `/?token=…`）；`takeOverWebRuntime` 默认改为 `false`；`remote-web-ui` 兼容层改为不抛错、无未捕获拒绝（杜绝 `installFailLoud` → `exit 1`）；凭据读取/解析失败返回 503 关闭式失败（绝不暴露首登初始化），并发首登在锁内串行化只产生一个管理员；`scripts/assert-release.mjs` 发布门禁拦截任何宿主依赖/越界 `engines.dsh`/外链运行时导入。详见[启动加固说明](docs/adapt-dsh-0.3.33-resilience.md)。**2026-12-26 真实环境实测通过**（打包的 `0.3.33` tarball 安装到隔离 `DSH_HOME`，宿主 DSH `0.4.0-alpha.1`，Node `24.22.3`）：安装后 profile `node_modules` 中 `@deepseek-ai/*` 物化数量为 **0**；原生 `web-runtime`/`frontend-static`/`connection` 与 `dsh-login` 全部 `active`；未登录访问 `/` 302 跳 `/login`、`/api` 401；管理员/普通用户能力面为 **345 / 159** 个方法（严格子集）；0.4.0-alpha.1 新增管理面（`execHostOption.watchHosts`、`workspace.updateEnvironment`）被静默 `forbidden` 拒绝，普通用户 `session.list` 正常走通原生执行；从 `bundles` 移除/跳过 `dsh-login` 后原生带令牌 GUI 完整可用，无 404、无进程退出。
+- **0.3.34 — 构建可复现（`dist/` 与本机 checkout 无关），承载 0.3.33 全部启动加固。** `scripts/build-host.mjs` 通过 `tsconfigRaw` 去掉 `paths` 传给 esbuild，避免把 `E:/code/deepseek-harness` 本地源码打进运行时 bundle（仓库 `tsconfig.json` 的 `paths` 仅保留给 vitest 类型解析）；`scripts/assert-release-lib.mjs` 新增 sourcemap `sources` 校验（拒绝盘符/UNC 绝对路径、`../` 越界或 `src/` 以外的文件），`tests/release-surface.spec.ts` 新增 3 个用例锁定（全量 **29 文件 / 380 用例**）。npm 上已将 `0.3.33` deprecate 并指向 `0.3.34`。**2026-12-26 真实环境实测通过**：打包的 `0.3.34` tarball 安装到隔离 `DSH_HOME`（宿主 DSH `0.4.0-alpha.1`、Node `24.22.3`、端口 `3995`）**26/26 项检查全过**——安装后 profile `node_modules` 新增 `@deepseek-ai/*` 数量为 **0**；管理员 `GET /` 由原生 `web-runtime` SPA 提供、普通用户页面经 `applyUiGate` 裁剪且保留 `__DSH_BOOT__`；管理员/普通用户能力面 **345 / 159**（严格子集）；普通用户 `session.list` 返回 `result.ok: true`，`credentials.describe` 返回 HTTP 200 `server-response` 静默拒绝信封 `result.error.code === 'forbidden'`；卸载插件后原生 `/?token=…` 登录恢复（`303` 换 cookie → `/` `200` SPA）。
+- **0.3.33 — 启动不中断（host-safe）加固：不再禁用 `web-runtime`、零宿主依赖、宿主版本门禁（已被 0.3.34 取代）。** 移除 `dependencies`（含 `@deepseek-ai/dsh`）与全部 `peerDependencies`（`schemastery` 内联打包进 `dist/index.js`），改用 `engines.dsh` 让 DSH 在不兼容时自动跳过本 bundle 而非带毒启动；`cordis.patch.yml` 不再禁用 `web-runtime`，dsh-login 不再抢占 fallback 席位，改为在 `webserver/request` 瀑布做页面门禁（原生 `frontend-static` 继续提供首页/静态资源，`connection` 继续管理 `/api` 与 `/?token=…`）；`takeOverWebRuntime` 默认改为 `false`；`remote-web-ui` 兼容层改为不抛错、无未捕获拒绝（杜绝 `installFailLoud` → `exit 1`）；凭据读取/解析失败返回 503 关闭式失败（绝不暴露首登初始化），并发首登在锁内串行化只产生一个管理员；`scripts/assert-release.mjs` 发布门禁拦截任何宿主依赖/越界 `engines.dsh`/外链运行时导入。详见[启动加固说明](docs/adapt-dsh-0.3.33-resilience.md)。
 - **0.3.32 — DSH 0.4.0-alpha.1 — 工作区环境 + worktree UI 拆分。** 线面 **339 → 346**（**159 user / 186 admin / 1 host-internal**，+17 / −10）。dispatch 守卫同步上游 workspace 环境下发模型（baseline `environments`、`environment`/`environmentRemoved` 帧、按 owner 过滤、合成 resync）；六个会话内 `forgePanel.*` worktree 调用迁移为十个 `worktreeUi.*`；`workspace.updateEnvironment`、`agentPresets.label` 与改为宿主寻址的整个 `execHostOption.*` 族归 admin；`session.resumeQueue`、`workspace.checkResources` 为 user 侧。DSH 新增 DeepSeek 云账号登录，但仍**没有本地多用户账号或角色**。已用打包的 0.3.32 tarball 实测。详见[适配说明](docs/adapt-dsh-0.4.0-alpha.1.md)。
 - **0.3.31 — DSH 0.3.0-rc.4 — 多语言 + 邮箱用户名。** 登录/初始化页面和用户管理面板支持简体中文、English、Русский：服务端按 `Accept-Language` 的 q 权重协商，页内切换器将选择保存在 `localStorage`。用户名也支持有效邮箱地址。DSH 版本未变：线面仍为 **339** 个方法（**158 user / 180 admin / 1 host-internal**），所有准入 seam 未改。
 - **0.3.30 — DSH 0.3.0-rc.4 — 稳定化版本。** 版本号发布 + 回移植的 bash 运行时描述修复（`tool-bash` / `ui-tool`），无 `@Remote` 变化。线面保持 **339**（158 / 180 / 1），十一条准入 seam 包仅改版本字段；已用打包的 0.3.0-rc.4 tarball 在真实 `dsh web` 上验证。详见[适配说明](docs/adapt-dsh-0.3.0-rc.4.md)。
@@ -200,7 +202,7 @@ src/
 │   └── login-page.ts # 登录页与设置页 HTML
 └── client/
     └── settings-panel.client.js  # 浏览器半边（纯 JS）：用户管理/账户分区，主题令牌样式
-tests/（29 文件 / 377 用例全绿）
+tests/（29 文件 / 380 用例全绿）
 └── *.spec.ts         # vitest 测试定义
 ```
 

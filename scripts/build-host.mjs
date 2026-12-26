@@ -28,6 +28,19 @@ for (const [entry, output] of entries) {
     entryPoints: [entry],
     outfile: output,
     bundle: true,
+    // Never inherit tsconfig.json from disk: its compilerOptions.paths points
+    // @deepseek-ai/* at a local sibling checkout (E:/code/deepseek-harness/...)
+    // for IDE type-checking. If esbuild reads it, local builds bundle
+    // ../../deepseek-harness/vendor/* while CI bundles node_modules/* — breaking
+    // the CI `git diff --exit-code -- dist/` gate and build reproducibility.
+    // tsconfigRaw replaces on-disk tsconfig.json for this build; paths is empty
+    // so every runtime dependency resolves from this repo's node_modules.
+    tsconfigRaw: {
+      compilerOptions: {
+        target: 'es2022',
+        useDefineForClassFields: true,
+      },
+    },
     // Bundle every runtime dependency (e.g. schemastery) into dist/index.js so
     // the published tarball has ZERO external @deepseek-ai/* runtime imports
     // and never resolves a profile-local copy of host packages.
