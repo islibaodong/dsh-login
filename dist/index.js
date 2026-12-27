@@ -1590,7 +1590,7 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.4.0-alpha.1";
+var WIRE_SURFACE_DSH_VERSION = "0.4.0-rc.1";
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -1613,7 +1613,7 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "session.projections",
   "session.prompt",
   "session.rename",
-  "session.search",
+  "session.searchStream",
   "session.selectModel",
   "session.state",
   "session.updateQueue",
@@ -2514,6 +2514,15 @@ function createPageGateListener(deps) {
       }
     };
     try {
+      if (new URL(request.url ?? "/", "http://dsh.invalid").pathname === "/open-in-app/open") {
+        const token2 = extractSessionToken(request.headers.cookie);
+        const session2 = token2 === void 0 ? void 0 : deps.store.verify(token2);
+        if (session2 !== void 0 && !session2.isAdmin) {
+          response.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+          response.end("forbidden");
+          return;
+        }
+      }
       if (request.method !== "GET" && request.method !== "HEAD") {
         await safeNext();
         return;
@@ -2815,7 +2824,7 @@ function filterWorkspaceListValue(value, owned) {
   return filtered;
 }
 var RECORD_METHODS = /* @__PURE__ */ new Set(["session.create", "session.fork", "workspace.create"]);
-var FILTER_METHODS = /* @__PURE__ */ new Set(["session.list", "session.search", "workspace.list"]);
+var FILTER_METHODS = /* @__PURE__ */ new Set(["session.list", "workspace.list"]);
 function recordOwnershipFromResponse(envelope, username, ownership) {
   const payload = envelopeValue(envelope);
   if (typeof payload !== "object" || payload === null) return;
@@ -2837,6 +2846,10 @@ function recordOwnershipFromResponse(envelope, username, ownership) {
 var REMOTE_EVENT_STREAM_ENDPOINT = "$events";
 var REMOTE_EVENT_RESULT_ENDPOINT = "$events/result";
 var WORKSPACE_FOLLOW_ENDPOINT = "workspace/follow";
+var SESSION_SEARCH_STREAM_ENDPOINT = "session/searchStream";
+var SESSION_CONTROL_ENDPOINT = "session/control";
+var SESSION_STATUS_FOLLOW_ENDPOINT = "sessionStatus/follow";
+var OWNED_SET_TTL_MS = 2e3;
 var WRAPPER_CACHE_LIMIT = 1024;
 var PEER_USER = /* @__PURE__ */ Symbol("dsh-login.peer-user");
 function deniedRpc() {
@@ -2988,7 +3001,54 @@ function shadowStream(target, deps, warn) {
     }
     const result = await original.apply(this, args);
     if (endpoint === WORKSPACE_FOLLOW_ENDPOINT) {
-      return wrapFollowSource(result, args[3], deps, warn);
+      return wrapFilteredStreamSource(
+        "workspace.follow",
+        result,
+        args[3],
+        deps,
+        warn,
+        (stream, user) => filterWorkspaceFollowFrames(stream, deps, user)
+      );
+    }
+    if (endpoint === SESSION_SEARCH_STREAM_ENDPOINT) {
+      return wrapFilteredStreamSource(
+        "session.searchStream",
+        result,
+        args[3],
+        deps,
+        warn,
+        (stream, user) => filterSessionSearchFrames(stream, deps, user)
+      );
+    }
+    if (endpoint === SESSION_CONTROL_ENDPOINT) {
+      return wrapFilteredStreamSource(
+        "session.control",
+        result,
+        args[3],
+        deps,
+        warn,
+        (stream, user) => filterSessionControlFrames(stream, deps, user)
+      );
+    }
+    if (endpoint === SESSION_STATUS_FOLLOW_ENDPOINT) {
+      return wrapFilteredStreamSource(
+        "sessionStatus.follow",
+        result,
+        args[3],
+        deps,
+        warn,
+        (stream, user) => filterSessionStatusFrames(stream, deps, user)
+      );
+    }
+    if (endpoint === REMOTE_EVENT_STREAM_ENDPOINT) {
+      return wrapFilteredStreamSource(
+        "$events",
+        result,
+        args[3],
+        deps,
+        warn,
+        (stream, user) => filterRemoteEventFrames(stream, deps, user, warn, warnedUnknown)
+      );
     }
     return result;
   };
@@ -3030,15 +3090,187 @@ function guardedIds(args) {
   }
   return ids;
 }
-function wrapFollowSource(source, peer, deps, warn) {
+function wrapFilteredStreamSource(label, source, peer, deps, warn, makeFilter) {
   const user = peerUser(peer);
   if (user === void 0 || user.isAdmin) return source;
   if (typeof source !== "object" || source === null) return source;
   if (typeof source[Symbol.asyncIterator] !== "function") {
-    warn("dsh-login: workspace.follow guard skipped \u2014 upstream stream handle is not async-iterable");
+    warn(`dsh-login: ${label} guard skipped \u2014 upstream stream handle is not async-iterable`);
     return source;
   }
-  return filterWorkspaceFollowFrames(source, deps, user);
+  return makeFilter(source, user);
+}
+function createOwnedResolver(username, deps, ttlMs) {
+  let cached;
+  let inflight;
+  const load = async (force) => {
+    const now = Date.now();
+    if (!force && ttlMs > 0 && cached !== void 0 && now - cached.at < ttlMs) return cached.value;
+    if (inflight !== void 0) return inflight;
+    const run = probeOwnedSessionIds(username, deps.ownership, deps.sessionSource()).then((value) => {
+      cached = { at: Date.now(), value };
+      return value;
+    }).finally(() => {
+      inflight = void 0;
+    });
+    inflight = run;
+    return run;
+  };
+  return {
+    async isOwned(id) {
+      if (deps.ownership.lookup(id) === username) return true;
+      const set2 = await load(ttlMs <= 0);
+      return set2.has(id);
+    },
+    set: () => load(ttlMs <= 0)
+  };
+}
+async function* filterSessionSearchFrames(source, deps, user) {
+  const owned = createOwnedResolver(user.username, deps, 0);
+  for await (const raw of source) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const frame = raw;
+    if (frame.type === "matches") {
+      if (!Array.isArray(frame.items)) continue;
+      const ownedSet = await owned.set();
+      const items = frame.items.filter((item) => {
+        if (typeof item !== "object" || item === null) return false;
+        const sessionId = item.sessionId;
+        return typeof sessionId === "string" && sessionId !== "" && ownedSet.has(sessionId);
+      });
+      yield { ...frame, items };
+      continue;
+    }
+    if (frame.type === "done") yield frame;
+  }
+}
+async function* filterSessionControlFrames(source, deps, user, ttlMs = OWNED_SET_TTL_MS) {
+  const owned = createOwnedResolver(user.username, deps, ttlMs);
+  for await (const raw of source) {
+    if (!isPlainishObject(raw)) continue;
+    const frame = raw;
+    if (frame.type === "baseline") {
+      if (!isPlainishObject(frame.value)) continue;
+      const value = frame.value;
+      if (!isPlainishObject(value.projections)) continue;
+      const projections = {};
+      for (const [sessionId, projection] of Object.entries(value.projections)) {
+        if (await owned.isOwned(sessionId)) projections[sessionId] = projection;
+      }
+      yield { ...frame, value: { ...value, projections } };
+      continue;
+    }
+    if (frame.type === "projection" && typeof frame.sessionId === "string") {
+      if (await owned.isOwned(frame.sessionId)) yield frame;
+    }
+  }
+}
+async function* filterSessionStatusFrames(source, deps, user, ttlMs = OWNED_SET_TTL_MS) {
+  const owned = createOwnedResolver(user.username, deps, ttlMs);
+  for await (const raw of source) {
+    if (!isPlainishObject(raw)) continue;
+    const frame = raw;
+    if (frame.type === "baseline") {
+      if (!Array.isArray(frame.items)) continue;
+      const items = [];
+      for (const item of frame.items) {
+        if (!isPlainishObject(item) || typeof item.sessionId !== "string") continue;
+        if (await owned.isOwned(item.sessionId)) items.push(item);
+      }
+      yield { ...frame, items };
+      continue;
+    }
+    if (frame.type === "changed" && isPlainishObject(frame.state) && typeof frame.state.sessionId === "string") {
+      if (await owned.isOwned(frame.state.sessionId)) yield frame;
+    }
+  }
+}
+var SESSION_ARG0_EVENT_EMITS = /* @__PURE__ */ new Set([
+  "api-session/activity",
+  "api-session/error",
+  "api-session/removed",
+  "api-session/status",
+  "agent-preset/selected"
+]);
+var SESSION_ARG0_FIELD_EVENT_EMITS = /* @__PURE__ */ new Set([
+  "api-session/added",
+  // SessionSummary.sessionId
+  "goal/activation-changed"
+  // GoalActivationChanged.sessionId
+]);
+var USER_BENIGN_EVENT_EMITS = /* @__PURE__ */ new Set([
+  "commands/change",
+  "llm/adapters-updated",
+  "llm/models-updated",
+  "permission-presets/catalog-changed",
+  "schedule/changed"
+]);
+var USER_AGENT_WATERFALLS = /* @__PURE__ */ new Set([
+  "approval/request",
+  "user-questions/request"
+]);
+function isPlainishObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+async function* filterRemoteEventFrames(source, deps, user, warn, warnedEvents = /* @__PURE__ */ new Set(), ttlMs = OWNED_SET_TTL_MS) {
+  const owned = createOwnedResolver(user.username, deps, ttlMs);
+  const deliveredWaterfalls = /* @__PURE__ */ new Set();
+  let readySeen = false;
+  for await (const raw of source) {
+    if (!isPlainishObject(raw)) continue;
+    const frame = raw;
+    if (frame.type === "ready") {
+      if (!readySeen) {
+        readySeen = true;
+        yield raw;
+      }
+      continue;
+    }
+    if (!readySeen) continue;
+    if (frame.type === "emit") {
+      if (typeof frame.event !== "string" || !Array.isArray(frame.args)) continue;
+      const name2 = frame.event;
+      if (SESSION_ARG0_EVENT_EMITS.has(name2)) {
+        const id = frame.args[0];
+        if (typeof id === "string" && await owned.isOwned(id)) yield raw;
+        continue;
+      }
+      if (SESSION_ARG0_FIELD_EVENT_EMITS.has(name2)) {
+        const first = frame.args[0];
+        const id = isPlainishObject(first) ? first.sessionId : void 0;
+        if (typeof id === "string" && await owned.isOwned(id)) yield raw;
+        continue;
+      }
+      if (USER_BENIGN_EVENT_EMITS.has(name2)) {
+        yield raw;
+        continue;
+      }
+      if (!warnedEvents.has(name2)) {
+        warnedEvents.add(name2);
+        warn?.(`dsh-login: $events guard dropped non-user or unknown event '${name2}' for non-admin users`);
+      }
+      continue;
+    }
+    if (frame.type === "waterfall") {
+      if (typeof frame.event !== "string") continue;
+      if (!USER_AGENT_WATERFALLS.has(frame.event)) {
+        if (!warnedEvents.has(frame.event)) {
+          warnedEvents.add(frame.event);
+          warn?.(`dsh-login: $events guard dropped non-user waterfall '${frame.event}' for non-admin users`);
+        }
+        continue;
+      }
+      if (typeof frame.agentId !== "string" || typeof frame.eventId !== "string") continue;
+      if (await owned.isOwned(frame.agentId)) {
+        deliveredWaterfalls.add(frame.eventId);
+        yield raw;
+      }
+      continue;
+    }
+    if (frame.type === "cancel") {
+      if (typeof frame.eventId === "string" && deliveredWaterfalls.delete(frame.eventId)) yield raw;
+    }
+  }
 }
 async function* filterWorkspaceFollowFrames(source, deps, user) {
   const model = /* @__PURE__ */ new Map();
@@ -3307,22 +3539,57 @@ function createWebIdentity(ctx, store) {
 // src/lib/raw-routes.ts
 var RAW_ROUTES = [
   {
-    method: "POST",
+    methods: ["POST"],
     path: "/api/session/uploadFileBinary",
+    ownership: "sessionId-query"
+  },
+  {
+    methods: ["GET", "HEAD"],
+    path: "/api/session.export",
+    ownership: "sessionId-query"
+  },
+  {
+    methods: ["GET", "HEAD"],
+    path: "/api/session.markdown",
     ownership: "sessionId-query"
   }
 ];
-function matchRawRoute(url, method) {
-  if (url === void 0 || method === void 0) return void 0;
-  let parsed;
+var ADMIN_ONLY_RAW_PATHS = /* @__PURE__ */ new Set([
+  // ui-deliverables: host desktop app / deliverable summary surfaces
+  "/api/present.host",
+  "/api/present.open",
+  "/api/changes.summary",
+  "/api/changes.open",
+  "/api/changes.diff",
+  // chat archive import (operator DeepSeek account data)
+  "/api/deepseek-chat-import/archive",
+  "/api/deepseek-chat-import/account",
+  // bundle/market detail documents and images
+  "/api/plugin-manager/detail-file",
+  "/api/plugin-market/detail-file",
+  // experimental inspector bootstrap (CDP debugging on the host)
+  "/api/experimental-inspector/bootstrap",
+  // LiveShare host-owner credential and sign-in flow
+  "/api/liveshare.ownerCredential",
+  "/api/liveshare.ownerLoginStart",
+  "/api/liveshare.ownerLoginCancel",
+  "/api/liveshare.ownerLoginStatus"
+]);
+function rawPathname(url) {
+  if (url === void 0) return void 0;
   try {
-    parsed = new URL(url, "http://dsh-login.invalid/");
+    return new URL(url, "http://dsh-login.invalid/").pathname;
   } catch {
     return void 0;
   }
-  const rule = RAW_ROUTES.find((candidate) => candidate.method === method.toUpperCase() && candidate.path === parsed.pathname);
+}
+function matchRawRoute(url, method) {
+  if (url === void 0 || method === void 0) return void 0;
+  const pathname = rawPathname(url);
+  if (pathname === void 0) return void 0;
+  const rule = RAW_ROUTES.find((candidate) => candidate.methods.includes(method.toUpperCase()) && candidate.path === pathname);
   if (rule === void 0) return void 0;
-  const rawSessionId = rule.ownership === "sessionId-query" ? parsed.searchParams.get("sessionId") : null;
+  const rawSessionId = rule.ownership === "sessionId-query" ? new URL(url, "http://dsh-login.invalid/").searchParams.get("sessionId") : null;
   return {
     rule,
     sessionId: rawSessionId === null || rawSessionId === "" ? void 0 : rawSessionId
@@ -3377,7 +3644,6 @@ function createApiBridgeAuth(deps) {
     }
     deps.store.cleanup();
     const user = { username: session.user, isAdmin: session.isAdmin };
-    if (request.method !== "POST") return next();
     if (user.isAdmin) {
       const adminEndpoint = endpointFromUrl(request.url);
       if (adminEndpoint !== void 0 && RECORD_METHODS.has(adminEndpoint)) {
@@ -3394,6 +3660,11 @@ function createApiBridgeAuth(deps) {
       void deps.provisioner.ensure(user).catch(() => {
       });
     }
+    const rawPath = rawPathname(request.url);
+    if (rawPath !== void 0 && ADMIN_ONLY_RAW_PATHS.has(rawPath)) {
+      denyRaw(response, 403, "forbidden", "admin role required");
+      return;
+    }
     const raw = matchRawRoute(request.url, request.method);
     if (raw !== void 0) {
       if (raw.sessionId === void 0) {
@@ -3406,6 +3677,7 @@ function createApiBridgeAuth(deps) {
       }
       return next();
     }
+    if (request.method !== "POST") return next();
     const endpoint = endpointFromUrl(request.url);
     if (endpoint === void 0) return next();
     if (!USER_ALLOWED.has(endpoint)) {
@@ -5172,7 +5444,7 @@ function apply(ctx, config) {
   } catch {
   }
   try {
-    ctx.inject(["connection", "connection.authentication"], (fork) => {
+    ctx.inject(["connection", "connection:authentication"], (fork) => {
       fork.effect(
         () => {
           try {

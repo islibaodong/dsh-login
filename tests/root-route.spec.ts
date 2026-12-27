@@ -73,6 +73,30 @@ describe('createPageGateListener()', () => {
     expect(typeof RootRoute.createPageGateListener).toBe('function')
   })
 
+  it('denies non-admin sessions on /open-in-app/open and delegates admins and anonymous requests', async () => {
+    const next = vi.fn(async () => {})
+    const listener = RootRoute.createPageGateListener(baseDeps() as never)
+
+    for (const method of ['GET', 'POST']) {
+      const { res, state } = fakeRes()
+      await listener(
+        { method, url: '/open-in-app/open', headers: { cookie: 'dsh_session=tok-user' } } as never,
+        res,
+        next,
+      )
+      expect(state.status).toBe(403)
+      expect(state.ended).toBe(true)
+    }
+    expect(next).not.toHaveBeenCalled()
+
+    for (const cookie of ['dsh_session=tok-admin', undefined] as const) {
+      const headers = cookie === undefined ? {} : { cookie }
+      const { res } = fakeRes()
+      await listener({ method: 'POST', url: '/open-in-app/open', headers } as never, res, next)
+    }
+    expect(next).toHaveBeenCalledTimes(2)
+  })
+
   it('redirects anonymous GET /, /index.html, and SPA deep links to /login without calling next()', async () => {
     const next = vi.fn(async () => {})
     const listener = RootRoute.createPageGateListener(baseDeps() as never)

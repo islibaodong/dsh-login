@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installAdmitShadow, installDispatchShadows, filterWorkspaceFollowFrames, peerUser, deniedRpc } from '../src/seam/dispatch-guard.ts'
+import { installAdmitShadow, installDispatchShadows, filterWorkspaceFollowFrames, filterSessionSearchFrames, filterSessionControlFrames, filterSessionStatusFrames, filterRemoteEventFrames, peerUser, deniedRpc } from '../src/seam/dispatch-guard.ts'
 import { collectIds } from '../src/policy/remote-guard.ts'
 import { SessionStore } from '../src/state/session.ts'
 import { OwnershipIndex } from '../src/state/ownership.ts'
@@ -398,5 +398,290 @@ describe('dispatch guard regression coverage (issue #11)', () => {
     expect(collectIds('s1')).toEqual(['s1'])
     expect(collectIds({ sessionId: 's1' })).toEqual(['s1'])
     expect(collectIds([{ id: 's1' }, { id: 's2' }])).toEqual(['s1', 's2'])
+  })
+})
+
+describe('session.searchStream filtering (DSH 0.4.0-rc.1)', () => {
+  type Frame = Record<string, unknown>
+
+  async function collect(gen: AsyncIterable<unknown>): Promise<Frame[]> {
+    const frames: Frame[] = []
+    for await (const frame of gen) frames.push(frame as Frame)
+    return frames
+  }
+
+  it('narrows matches items to caller-owned sessions and passes done frames through', async () => {
+    const ownership = new OwnershipIndex(tmpFile())
+    ownership.record('s-alice-1', 'alice')
+    ownership.record('s-bob-1', 'bob')
+    const deps = { store: new SessionStore(3600), ownership, sessionSource: () => undefined }
+    const source = (async function* (): AsyncGenerator<Frame> {
+      yield {
+        type: 'matches',
+        items: [
+          { sessionId: 's-alice-1', snippet: 'mine' },
+          { sessionId: 's-bob-1', snippet: 'theirs' },
+          { sessionId: 's-unknown', snippet: 'unknown' },
+          { snippet: 'no-session-id' },
+          null,
+        ],
+      }
+      yield { type: 'unexpected-frame', items: [{ sessionId: 's-alice-1' }] }
+      yield { type: 'matches', items: [{ sessionId: 's-alice-1', snippet: 'mine again' }] }
+      yield { type: 'done', hasMore: false, available: true, complete: true }
+    })()
+    const frames = await collect(filterSessionSearchFrames(source, deps, { username: 'alice', isAdmin: false }))
+    expect(frames).toHaveLength(3)
+    expect((frames[0]!.items as Array<{ sessionId: string }>).map(item => item.sessionId)).toEqual(['s-alice-1'])
+    expect((frames[1]!.items as Array<{ sessionId: string }>).map(item => item.sessionId)).toEqual(['s-alice-1'])
+    expect(frames[2]).toEqual({ type: 'done', hasMore: false, available: true, complete: true })
+  })
+
+  it('wraps openWireStream(session/searchStream) for tagged non-admins, not admins or untagged peers', async () => {
+    const store = new SessionStore(3600)
+    const ownership = new OwnershipIndex(tmpFile())
+    ownership.record('s-alice', 'alice')
+    ownership.record('s-bob', 'bob')
+    const bp = { id: 'bp', principal: { kind: 'owner' }, interactions: 'answer', signal: new AbortController().signal }
+    const connection = {
+      browserPeer: bp,
+      admit(request: IncomingMessage): { peer?: unknown; rejection?: number } {
+        return (request.headers.cookie ?? '').startsWith('dsh-auth-') ? { peer: bp } : { rejection: 401 }
+      },
+    }
+    const gateway = {
+      dispatchRpc: async () => ({ ok: true }),
+      openWireStream: async () => (async function* (): AsyncGenerator<Frame> {
+        yield { type: 'matches', items: [{ sessionId: 's-alice' }, { sessionId: 's-bob' }] }
+        yield { type: 'done', hasMore: false, available: true, complete: true }
+      })(),
+    }
+    const deps = { store, ownership, sessionSource: () => undefined }
+    const uninstallAdmit = installAdmitShadow(connection as never, deps, () => {})
+    const uninstallDispatch = installDispatchShadows(gateway as never, deps, () => {})
+    try {
+      const admitAs = (username: string, isAdmin: boolean): unknown => {
+        const { token } = store.create(username, isAdmin)
+        return connection.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer
+      }
+      const alicePeer = admitAs('alice', false)
+      const adminPeer = admitAs('root', true)
+      const liveOpen = (peer: unknown): Promise<unknown> =>
+        (gateway.openWireStream as unknown as (...args: unknown[]) => Promise<unknown>)(
+          'session/searchStream', { args: { query: 'q' } }, undefined, peer, new AbortController().signal, {}, {},
+        )
+
+      const aliceFrames = await collect(await liveOpen(alicePeer) as AsyncIterable<unknown>)
+      expect(aliceFrames).toHaveLength(2)
+      expect((aliceFrames[0]!.items as Array<{ sessionId: string }>).map(i => i.sessionId)).toEqual(['s-alice'])
+
+      const adminFrames = await collect(await liveOpen(adminPeer) as AsyncIterable<unknown>)
+      expect((adminFrames[0]!.items as Array<{ sessionId: string }>).map(i => i.sessionId)).toEqual(['s-alice', 's-bob'])
+
+      const untaggedFrames = await collect(await liveOpen({ principal: { kind: 'owner' } }) as AsyncIterable<unknown>)
+      expect((untaggedFrames[0]!.items as Array<{ sessionId: string }>).map(i => i.sessionId)).toEqual(['s-alice', 's-bob'])
+    } finally {
+      uninstallDispatch()
+      uninstallAdmit()
+    }
+  })
+
+  it('ownership-checks explicit-hostid workspaceFiles args through top-level sessionId', async () => {
+    const store = new SessionStore(3600)
+    const ownership = new OwnershipIndex(tmpFile())
+    ownership.record('s-alice', 'alice')
+    const gateway = {
+      dispatchRpc: async () => ({ ok: true, value: 'contents' }),
+      openWireStream: async () => (async function* (): AsyncGenerator<never> {})(),
+    }
+    const peer = { principal: { kind: 'owner' } }
+    const connection = { browserPeer: peer, admit: () => ({ peer }) }
+    const deps = { store, ownership, sessionSource: () => undefined }
+    const u1 = installAdmitShadow(connection as never, deps, () => {})
+    const u2 = installDispatchShadows(gateway as never, deps, () => {})
+    try {
+      const { token } = store.create('alice', false)
+      const admitted = connection.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)) as { peer: unknown }
+      const callRpc = (sessionId: string): Promise<unknown> =>
+        Promise.resolve((gateway.dispatchRpc as unknown as (...args: unknown[]) => unknown)(
+          'workspaceFiles/read',
+          { args: { sessionId, location: { path: 'E:/notes/a.txt', hostId: 'h-1' } } },
+          new AbortController().signal,
+          admitted.peer,
+        ))
+      await expect(callRpc('s-alice')).resolves.toEqual({ ok: true, value: 'contents' })
+      await expect(callRpc('s-bob')).resolves.toEqual(deniedRpc())
+    } finally {
+      u2()
+      u1()
+    }
+  })
+})
+
+describe('broadcast stream & $events isolation (session.control, sessionStatus.follow, $events)', () => {
+  type Frame = Record<string, unknown>
+
+  async function collect(gen: AsyncIterable<unknown>): Promise<Frame[]> {
+    const frames: Frame[] = []
+    for await (const frame of gen) frames.push(frame as Frame)
+    return frames
+  }
+
+  function depsWith(owned: Record<string, string>, items: Array<{ sessionId: string; parentSessionId?: string }> = []) {
+    const ownership = new OwnershipIndex(tmpFile())
+    for (const [sid, owner] of Object.entries(owned)) ownership.record(sid, owner)
+    const sessionSource = () => ({ invoke: async () => ({ items }) })
+    return { store: new SessionStore(3600), ownership, sessionSource }
+  }
+
+  it('session.control narrows baseline projections and projection frames to owned sessions', async () => {
+    const deps = depsWith({ 's-alice': 'alice', 's-bob': 'bob' })
+    const source = (async function* (): AsyncGenerator<unknown> {
+      yield { type: 'baseline', value: { projections: { 's-alice': { title: 'a' }, 's-bob': { title: 'b' } } } }
+      yield { type: 'projection', sessionId: 's-alice', seq: 1, changes: [] }
+      yield { type: 'projection', sessionId: 's-bob', seq: 2, changes: [] }
+      yield { type: 'bogus', sessionId: 's-alice' }
+      yield null
+    })()
+    const frames = await collect(filterSessionControlFrames(source, deps, { username: 'alice' }, 0))
+    expect(frames).toHaveLength(2)
+    expect(frames[0]).toEqual({ type: 'baseline', value: { projections: { 's-alice': { title: 'a' } } } })
+    expect(frames[1]).toMatchObject({ type: 'projection', sessionId: 's-alice' })
+  })
+
+  it('sessionStatus.follow narrows baseline items and changed state to owned sessions', async () => {
+    const deps = depsWith({ 's-alice': 'alice', 's-bob': 'bob' })
+    const source = (async function* (): AsyncGenerator<unknown> {
+      yield { type: 'baseline', items: [{ sessionId: 's-alice', readTurn: 1 }, { sessionId: 's-bob', readTurn: 2 }] }
+      yield { type: 'changed', state: { sessionId: 's-bob', readTurn: 3 } }
+      yield { type: 'changed', state: { sessionId: 's-alice', readTurn: 4 } }
+      yield { type: 'weird' }
+    })()
+    const frames = await collect(filterSessionStatusFrames(source, deps, { username: 'alice' }, 0))
+    expect(frames).toEqual([
+      { type: 'baseline', items: [{ sessionId: 's-alice', readTurn: 1 }] },
+      { type: 'changed', state: { sessionId: 's-alice', readTurn: 4 } },
+    ])
+  })
+
+  it('$events filters session emits, drops operator emits, scopes waterfalls by agentId, and pairs cancel frames', async () => {
+    const deps = depsWith({ 's-alice': 'alice', 's-bob': 'bob' }, [
+      { sessionId: 's-alice' },
+      { sessionId: 's-alice-sub', parentSessionId: 's-alice' },
+      { sessionId: 's-bob-sub', parentSessionId: 's-bob' },
+    ])
+    const warnings: string[] = []
+    const source = (async function* (): AsyncGenerator<unknown> {
+      // Before ready: must be dropped fail-closed.
+      yield { type: 'emit', event: 'api-session/status', args: ['s-alice', true] }
+      yield { type: 'ready', clientId: 'client-1', host: { home: '/home/op' } }
+      yield { type: 'ready', clientId: 'client-dup', host: { home: '/home/op' } }
+      yield { type: 'emit', event: 'api-session/activity', args: ['s-alice', 123] }
+      yield { type: 'emit', event: 'api-session/activity', args: ['s-bob', 456] }
+      yield { type: 'emit', event: 'api-session/added', args: [{ sessionId: 's-bob', title: 'secret bob title' }] }
+      yield { type: 'emit', event: 'goal/activation-changed', args: [{ sessionId: 's-alice-sub', goal: { id: 'g1' } }] }
+      yield { type: 'emit', event: 'agent-preset/selected', args: ['s-bob', 'standard'] }
+      yield { type: 'emit', event: 'commands/change', args: [] }
+      yield { type: 'emit', event: 'credentials/reference-updated', args: ['API_KEY'] }
+      yield { type: 'emit', event: 'credentials/reference-updated', args: ['OTHER_KEY'] }
+      yield { type: 'emit', event: 'plugin-manager/changed', args: [{ id: 'x' }] }
+      yield { type: 'emit', event: 'cordis/request-run', args: [{ id: 'run' }] }
+      yield { type: 'emit', event: 'future-unknown-event', args: ['secret'] }
+      yield { type: 'waterfall', event: 'approval/request', eventId: 'w-alice', agentId: 's-alice', request: { toolName: 'bash' } }
+      yield { type: 'waterfall', event: 'approval/request', eventId: 'w-bob', agentId: 's-bob', request: { toolName: 'bash' } }
+      yield { type: 'waterfall', event: 'user-questions/request', eventId: 'w-sub', agentId: 's-alice-sub', request: { questions: [] } }
+      yield { type: 'waterfall', event: 'user-questions/request', eventId: 'w-bob-sub', agentId: 's-bob-sub', request: { questions: [] } }
+      yield { type: 'cancel', eventId: 'w-bob' } // never delivered -> drop
+      yield { type: 'cancel', eventId: 'w-alice' } // delivered -> forward once
+      yield { type: 'cancel', eventId: 'w-alice' } // already cancelled -> drop
+      yield { type: 'cancel', eventId: 'w-sub' } // delivered subagent waterfall -> forward
+    })()
+    const frames = await collect(filterRemoteEventFrames(source, deps, { username: 'alice' }, m => warnings.push(m), new Set(), 0))
+    expect(frames).toEqual([
+      { type: 'ready', clientId: 'client-1', host: { home: '/home/op' } },
+      { type: 'emit', event: 'api-session/activity', args: ['s-alice', 123] },
+      { type: 'emit', event: 'goal/activation-changed', args: [{ sessionId: 's-alice-sub', goal: { id: 'g1' } }] },
+      { type: 'emit', event: 'commands/change', args: [] },
+      { type: 'waterfall', event: 'approval/request', eventId: 'w-alice', agentId: 's-alice', request: { toolName: 'bash' } },
+      { type: 'waterfall', event: 'user-questions/request', eventId: 'w-sub', agentId: 's-alice-sub', request: { questions: [] } },
+      { type: 'cancel', eventId: 'w-alice' },
+      { type: 'cancel', eventId: 'w-sub' },
+    ])
+    // Each dropped event name warned at most once.
+    expect(warnings.filter(w => w.includes('credentials/reference-updated'))).toHaveLength(1)
+    expect(warnings.some(w => w.includes('future-unknown-event'))).toBe(true)
+  })
+
+  it('openWireStream shadows filter control/status/$events for non-admins only, not admins or untagged peers', async () => {
+    const store = new SessionStore(3600)
+    const ownership = new OwnershipIndex(tmpFile())
+    ownership.record('s-alice', 'alice')
+    ownership.record('s-bob', 'bob')
+    const bp = { id: 'bp', principal: { kind: 'owner' }, interactions: 'answer', signal: new AbortController().signal }
+    const connection = {
+      browserPeer: bp,
+      admit(request: IncomingMessage): { peer?: unknown; rejection?: number } {
+        return (request.headers.cookie ?? '').startsWith('dsh-auth-') ? { peer: bp } : { rejection: 401 }
+      },
+    }
+    const gateway = {
+      dispatchRpc: async () => ({ ok: true }),
+      openWireStream: async (endpoint: string) => (async function* (): AsyncGenerator<Frame> {
+        if (endpoint === 'session/control') {
+          yield { type: 'baseline', value: { projections: { 's-alice': { t: 1 }, 's-bob': { t: 2 } } } }
+          yield { type: 'projection', sessionId: 's-bob', seq: 1, changes: [] }
+        } else if (endpoint === 'sessionStatus/follow') {
+          yield { type: 'baseline', items: [{ sessionId: 's-alice' }, { sessionId: 's-bob' }] }
+        } else {
+          yield { type: 'ready', clientId: 'c', host: { home: '/h' } }
+          yield { type: 'emit', event: 'api-session/status', args: ['s-bob', true] }
+          yield { type: 'emit', event: 'api-session/status', args: ['s-alice', true] }
+        }
+      })(),
+    }
+    const deps = { store, ownership, sessionSource: () => undefined }
+    const u1 = installAdmitShadow(connection as never, deps, () => {})
+    const u2 = installDispatchShadows(gateway as never, deps, () => {})
+    try {
+      const admitAs = (username: string, isAdmin: boolean): unknown => {
+        const { token } = store.create(username, isAdmin)
+        return connection.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer
+      }
+      const alicePeer = admitAs('alice', false)
+      const adminPeer = admitAs('root', true)
+      const open = (endpoint: string, peer: unknown): Promise<AsyncIterable<unknown>> =>
+        (gateway.openWireStream as unknown as (...args: unknown[]) => Promise<AsyncIterable<unknown>>)(
+          endpoint, { args: {} }, undefined, peer, new AbortController().signal, {}, {},
+        )
+
+      const aliceControl = await collect(await open('session/control', alicePeer))
+      expect(aliceControl).toHaveLength(1)
+      expect(Object.keys((aliceControl[0]!.value as { projections: Record<string, unknown> }).projections)).toEqual(['s-alice'])
+      for (const peer of [adminPeer, { principal: { kind: 'owner' } }]) {
+        const adminControl = await collect(await open('session/control', peer))
+        expect(adminControl).toHaveLength(2)
+        expect(Object.keys((adminControl[0]!.value as { projections: Record<string, unknown> }).projections)).toEqual(['s-alice', 's-bob'])
+      }
+
+      const aliceStatus = await collect(await open('sessionStatus/follow', alicePeer))
+      expect(aliceStatus).toHaveLength(1)
+      expect(aliceStatus[0]!.items).toHaveLength(1)
+      for (const peer of [adminPeer, { principal: { kind: 'owner' } }]) {
+        const adminStatus = await collect(await open('sessionStatus/follow', peer))
+        expect(adminStatus).toHaveLength(1)
+        expect(adminStatus[0]!.items).toHaveLength(2)
+      }
+
+      const aliceEvents = await collect(await open('$events', alicePeer))
+      expect(aliceEvents).toHaveLength(2)
+      expect(aliceEvents[0]!.type).toBe('ready')
+      expect(aliceEvents[1]!.args).toEqual(['s-alice', true])
+      for (const peer of [adminPeer, { principal: { kind: 'owner' } }]) {
+        expect(await collect(await open('$events', peer))).toHaveLength(3)
+      }
+    } finally {
+      u2()
+      u1()
+    }
   })
 })

@@ -28,12 +28,14 @@
  *    transport-failure splash. With quiet denials off, the denial is a plain
  *    403 like the old physical takeover. This restores the old takeover's
  *    `isUserAllowed` enforcement (f0336e7) at the new seam.
- * 2b. Raw route authorization — a POST whose pathname is a registered raw
- *    route (see raw-routes.ts) is not a wire method: it carries raw bytes, has
- *    no rpcId, and its upstream handler does not check ownership. A listed
- *    route is admitted only when the resource it names (the `sessionId` query
- *    parameter for `uploadFileBinary`) belongs to the caller; an absent
- *    sessionId or a foreign one is denied before the bytes reach the service.
+ * 2b. Raw route authorization — an exact fetch route (`connection.fetch.register`)
+ *    is not a wire method: upstream `createSharedFetchHandler` only checks
+ *    `peer.principal.kind === 'owner'`, which every dsh-login user satisfies.
+ *    On EVERY HTTP method, ordinary users are denied `ADMIN_ONLY_RAW_PATHS`
+ *    outright and admitted to `RAW_ROUTES` (`uploadFileBinary` POST,
+ *    `session.export` / `session.markdown` GET/HEAD) only when the `sessionId`
+ *    query names a session they own; an absent sessionId or a foreign one is
+ *    denied before the handler runs. Other non-POST `/api` requests pass.
  *    Denials are identifiable JSON (`code: 'forbidden'` / `'invalid-arguments'`)
  *    rather than the plain `text/plain` 403, because the raw client only parses
  *    bodies and a text body cannot carry an error the GUI could show.
@@ -42,7 +44,7 @@
  * 4. Ownership observation — an admitted non-admin POST to
  *    `session.create` / `session.fork` / `workspace.create` has its response
  *    observed (write/end tee) and the created id recorded into the ownership
- *    sidecar; `session.list` / `session.search` / `workspace.list` responses
+ *    sidecar; `session.list` / `workspace.list` responses
  *    are narrowed to the caller's owned sessions (see bridge-list-filter.ts).
  *    Admin requests are never restricted, but an admin POST to a record
  *    endpoint is still observed record-only (no filtering): the sidecar then
@@ -61,17 +63,15 @@
  *   and event frames are not filtered per user yet.
  * - Plugin-exact `/api/...` routes a third-party plugin registers directly on
  *   the webServer bypass the bridge (the 2026-08-28 boundary note).
- * - Raw GET routes (`/api/file`, plugin detail files, session-log exports)
- *   are not owner-checked: the wall enforces identity on POSTs only, so a GET
- *   rule would be inert. Their authorization model needs its own audit — see
- *   the closing note in raw-routes.ts.
+ * - Other raw GET routes (notably `/api/file`) pass for logged-in users — see
+ *   the closing note in raw-routes.ts for the trust-model rationale.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extractSessionToken } from '../lib/auth.ts'
 import type { SessionStore } from '../state/session.ts'
 import type { OwnershipIndex } from '../state/ownership.ts'
 import { USER_ALLOWED, isKnownWireMethod } from '../lib/api-filter.ts'
-import { matchRawRoute } from '../lib/raw-routes.ts'
+import { ADMIN_ONLY_RAW_PATHS, matchRawRoute, rawPathname } from '../lib/raw-routes.ts'
 import {
   FILTER_METHODS,
   RECORD_METHODS,
@@ -213,12 +213,7 @@ export function createApiBridgeAuth(deps: ApiBridgeAuthDeps): ApiBridgeAuthListe
     deps.store.cleanup()
     const user = { username: session.user, isAdmin: session.isAdmin }
 
-    // Enforcement gates only bridge RPCs: the wire is POST-only, so GET/SSE
-    // paths (and WS upgrades, which do not ride this waterfall) pass through
-    // to upstream.
-    if (request.method !== 'POST') return next()
-
-    // Admins are never restricted, but their created resources are still
+    // Admins are never restricted, but their created POST resources are still
     // recorded (record-only observation, no filtering) so the ownership
     // sidecar knows admin-created sessions/workspaces — that is what lets
     // the deployment-side remote guard resolve an admin session.
@@ -239,9 +234,13 @@ export function createApiBridgeAuth(deps: ApiBridgeAuthDeps): ApiBridgeAuthListe
       void deps.provisioner.ensure(user).catch(() => { /* best-effort */ })
     }
 
-    // Raw (non-RPC) routes first: their pathname is a constant, not a wire
-    // method, so the allow-list below cannot classify them — and their
-    // upstream handler accepts any sessionId, so ownership is enforced here.
+    // Raw (non-RPC) routes first, on EVERY HTTP method: upstream exact fetch
+    // routes run for any `owner` peer and bypass the wire allow-list below.
+    const rawPath = rawPathname(request.url)
+    if (rawPath !== undefined && ADMIN_ONLY_RAW_PATHS.has(rawPath)) {
+      denyRaw(response, 403, 'forbidden', 'admin role required')
+      return
+    }
     const raw = matchRawRoute(request.url, request.method)
     if (raw !== undefined) {
       if (raw.sessionId === undefined) {
@@ -254,6 +253,11 @@ export function createApiBridgeAuth(deps: ApiBridgeAuthDeps): ApiBridgeAuthListe
       }
       return next()
     }
+
+    // Remaining non-POST requests (e.g. `/api/file` media preview) pass to
+    // upstream; the wire RPC carrier itself is POST-only. WS upgrades do not
+    // ride this waterfall (they are gated by the dispatch guard).
+    if (request.method !== 'POST') return next()
 
     const endpoint = endpointFromUrl(request.url)
     if (endpoint === undefined) return next()

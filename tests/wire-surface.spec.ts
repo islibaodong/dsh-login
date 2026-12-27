@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -76,11 +76,32 @@ describe('wire surface classification', () => {
     expect(HOST_INTERNAL_METHODS.size).toBe(1)
   })
 
+  it('pins the 0.4.0-rc.1 session.search → session.searchStream rename', () => {
+    expect(WIRE_SURFACE_DSH_VERSION).toBe('0.4.0-rc.1')
+    expect(isUserAllowed('session.searchStream')).toBe(true)
+    expect(classifyWireMethod('session.searchStream')).toBe('user')
+    expect(isKnownWireMethod('session.search')).toBe(false)
+    expect(classifyWireMethod('session.search')).toBe('unknown')
+  })
+
   it('cross-checks the live registry when a DSH checkout is reachable', () => {
     const checkout = liveCheckout()
     if (checkout === undefined) {
       // No checkout on this machine: the vendored snapshot is the authority.
       expect(snapshotMethods.length).toBe(346)
+      return
+    }
+    let checkoutVersion: unknown
+    try {
+      checkoutVersion = (JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8')) as { version?: unknown }).version
+    } catch {
+      checkoutVersion = undefined
+    }
+    if (typeof checkoutVersion === 'string' && checkoutVersion !== WIRE_SURFACE_DSH_VERSION) {
+      // A checkout pinned to another release tag is not comparable against
+      // this snapshot even when method count matches (0.4.0-alpha.1 and
+      // 0.4.0-rc.1 both expose 346 methods while swapping `session.search`
+      // for `session.searchStream`).
       return
     }
     const live = enumerateWireSurface(checkout)

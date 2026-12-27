@@ -11,7 +11,9 @@
  *   `workspace.create` response carries the created id — record it into the
  *   ownership sidecar so the composed Remote guard recognizes the resource as
  *   the caller's own;
- * - list filtering: `session.list` / `session.search` / `workspace.list`
+ * - list filtering: `session.list` / `workspace.list` (`session.search` was
+ *   retired upstream in 0.4.0-rc.1; its successor `session.searchStream` is a
+ *   stream filtered per frame in `seam/dispatch-guard.ts`)
  *   responses are narrowed to the caller's owned sessions, exactly like the
  *   old proxy did (direct index entries + lineage closure; workspaces keep
  *   only owned `sessionIds` and drop out when none remain).
@@ -135,7 +137,7 @@ export async function probeOwnedSessionIds(
 }
 
 /**
- * Filter a session.list / session.search wire response value down to the
+ * Filter a session.list wire response value down to the
  * owned sessions. Returns the rewritten value, or undefined when the shape is
  * unrecognized (the caller then passes the original body through untouched).
  */
@@ -195,8 +197,8 @@ export const RECORD_METHODS: ReadonlySet<string> = new Set(['session.create', 's
 /** Wire methods whose responses are narrowed to the caller's owned sessions. */
 // `workspace.list` only exists on the pre-0.2 wire lines this package still
 // supports (peer range starts at 0.1.5); on 0.2.x the session list arrives via
-// `session.list`/`session.search`. Keeping the entry is inert, not load-bearing.
-export const FILTER_METHODS: ReadonlySet<string> = new Set(['session.list', 'session.search', 'workspace.list'])
+// `session.list`. Keeping the entry is inert, not load-bearing.
+export const FILTER_METHODS: ReadonlySet<string> = new Set(['session.list', 'workspace.list'])
 
 /**
  * Attribute a created resource: pull the `sessionId` (session.create/fork),

@@ -140,6 +140,15 @@
  * `setSelection`, `state` are gone). `session.page` is gone too. Result:
  * **159 user / 186 admin / 1 host-internal** = 346.
  *
+ * 0.4.0-alpha.2 → 0.4.0-rc.1: the unary `session.search` call is replaced by
+ * the streamed `session/searchStream` (`@Remote({ mode: 'stream' })` on the
+ * same session controller). Its request carries no `sessionId` and upstream
+ * filters hits through `remoteAccess.allows(...)`, which returns `true` for
+ * every `{ kind: 'owner' }` Peer — so dsh-login narrows each `matches` frame's
+ * `items` to the caller's owned-session closure in `src/seam/dispatch-guard.ts`
+ * (`filterSessionSearchFrames`). Method count is unchanged:
+ * **159 user / 186 admin / 1 host-internal** = 346.
+ *
  * `USER_ALLOWED ∪ ADMIN_ONLY_METHODS ∪ HOST_INTERNAL_METHODS` must equal the
  * registry exactly. tests/wire-surface.spec.ts enforces that against the
  * vendored snapshot (tests/fixtures/wire-surface.json) and, when a harness
@@ -150,7 +159,7 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.4.0-alpha.1'
+export const WIRE_SURFACE_DSH_VERSION = '0.4.0-rc.1'
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -181,7 +190,7 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   'session.events', 'session.follow', 'session.fork', 'session.list',
   'session.observeEvent', 'session.observeProjections', 'session.observeState',
   'session.projections', 'session.prompt', 'session.rename',
-  'session.search', 'session.selectModel', 'session.state',
+  'session.searchStream', 'session.selectModel', 'session.state',
   'session.updateQueue', 'session.resumeQueue', 'session.wait',
   // ── rewind: gone in 0.3.0-rc.1 ────────────────────────────────────────────
   // 0.3.0-alpha.1 shipped `rewind.rewind` (retract a sent message into a

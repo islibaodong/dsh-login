@@ -240,7 +240,7 @@ export function apply(ctx: Context, config: Config): void {
   }
 
   try {
-    ctx.inject(['connection', 'connection.authentication'], (fork) => {
+    ctx.inject(['connection', 'connection:authentication'], (fork) => {
       fork.effect(
         () => {
           try {

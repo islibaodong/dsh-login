@@ -127,6 +127,18 @@ export function createPageGateListener(deps: PageGateDeps): (
       }
     }
     try {
+      // Outside `/api`, `/open-in-app/open` launches host desktop applications
+      // (packages/host/open-in-app) and bypasses `connection/request`; keep it
+      // admin-only for dsh-login users (upstream desktopFiles.* is admin-only).
+      if (new URL(request.url ?? '/', 'http://dsh.invalid').pathname === '/open-in-app/open') {
+        const token = extractSessionToken(request.headers.cookie)
+        const session = token === undefined ? undefined : deps.store.verify(token)
+        if (session !== undefined && !session.isAdmin) {
+          response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
+          response.end('forbidden')
+          return
+        }
+      }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         await safeNext()
         return

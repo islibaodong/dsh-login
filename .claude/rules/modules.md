@@ -112,22 +112,20 @@ browser calls; the dispatch seam is the effective hook.
   `deny403`, `denyQuiet` (rpcId echo, ≤1 MiB body), `denyRaw` (JSON failure
   shape for raw routes: 403 `forbidden` / 400 `invalid-arguments`),
   `resolveOwned`, `attachResponseTee`.
-- The raw gate runs **before** the wire allow-list: raw pathnames are not wire
-  methods, so they must never be in `USER_ALLOWED` nor trip the stale-allow-list
-  warning.
+- The raw gate runs **before** the wire allow-list and before the POST-only
+  early return (non-admins): raw pathnames are not wire methods, so they must
+  never be in `USER_ALLOWED` nor trip the stale-allow-list warning.
 
 ## src/lib/raw-routes.ts (issue #13)
 - `RAW_ROUTES` table + `matchRawRoute(url, method)` → `{ rule, sessionId }`.
-  Currently one entry: `POST /api/session/uploadFileBinary` with ownership
-  `'sessionId-query'` (the browser's binary upload path: every non-`Uint8Array`
-  payload, `handleFileUploadHttp` accepts only `application/octet-stream` and
-  resolves any `sessionId` — no upstream ownership check). Host raw routes are
-  registered on the Connection fetch registry (connection/request waterfall),
-  NOT the Remote wire, so they are unclassifiable by `USER_ALLOWED`.
-- Keep disjoint from `WIRE_SURFACE` (`tests/raw-routes.spec.ts`). GET raw
-  routes (`/api/file`, detail-file, log exports) are deliberately absent: the
-  wall only enforces identity on POSTs today; their authorization needs a
-  separate audit.
+  Three rules (all `sessionId-query`): `POST /api/session/uploadFileBinary`
+  (issue #13 browser binary upload), and since `0.3.35` `GET|HEAD` on
+  `/api/session.export` and `/api/session.markdown` (upstream handlers do no
+  ownership check). Also exports `ADMIN_ONLY_RAW_PATHS` (14 paths, denied `403`
+  for non-admins on all methods) and `rawPathname(url)`.
+- Keep `RAW_ROUTES` paths disjoint from `WIRE_SURFACE` (`tests/raw-routes.spec.ts`).
+  `/api/file` stays ungated beyond identity (same capability class as
+  `terminal.*`); `/open-in-app/open` is gated in `src/seam/root-route.ts`.
 
 ## src/policy/bridge-list-filter.ts
 - `probeOwnedSessionIds(username, ownership, gateway)`: `session.list` snapshot
@@ -135,7 +133,7 @@ browser calls; the dispatch seam is the effective hook.
   (`ownedSessionClosure`), records newly attributed children;
   `filterSessionItemsValue` / `filterWorkspaceListValue` narrow responses;
   `RECORD_METHODS` = `session.create`/`session.fork`/`workspace.create`;
-  `FILTER_METHODS` = `session.list`/`session.search`/`workspace.list`;
+  `FILTER_METHODS` = `session.list`/`workspace.list` (`session.search` retired in DSH 0.4.0-rc.1; `session.searchStream` is filtered at `dispatch-guard.ts`);
   `recordOwnershipFromResponse` records `sessionId` → `id` → `workspace.workspaceId`.
 
 ## src/connection.ts (STALE — pre-0.3.0 physical takeover; see architecture.md)

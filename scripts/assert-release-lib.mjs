@@ -3,8 +3,8 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const semver = require('semver')
 
-const KNOWN_SUPPORTED_BASELINE = '0.4.0-alpha.1'
-const FORBIDDEN_RELEASE_SAMPLES = ['0.3.0-rc.4', '0.3.0-rc.5', '0.5.0-0', '0.5.0-alpha.1', '1.0.0']
+const KNOWN_SUPPORTED_BASELINE = '0.4.0-rc.1'
+const FORBIDDEN_RELEASE_SAMPLES = ['0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.3', '0.5.0-0', '0.5.0-alpha.1', '1.0.0']
 
 function isNonEmptyPlainObject(value) {
   return value !== undefined && value !== null && typeof value === 'object' && Object.keys(value).length > 0

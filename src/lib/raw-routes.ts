@@ -26,20 +26,34 @@
  * payload — i.e. every normal file picker upload — because the wire cannot
  * stream. Granting `fileUploads.upload` alone could never fix it.
  *
- * Deliberately not listed yet: the GET raw routes (`/api/file`, the plugin
- * detail-file routes, session-log exports, ui-deliverables read paths). The
- * wall currently only enforces identity on POSTs (`/api` GETs ride the
- * upstream Host/Origin fence), so adding a GET rule here would be inert;
- * their ownership/authorization model needs its own audit. Only the upload
- * route is required to close issue #13, so the table starts there.
+ * Upstream's exact `connection.fetch.register` routes bypass the Remote
+ * gateway's per-method checks: `createSharedFetchHandler` only verifies that
+ * the peer is a principal (`owner`), and every dsh-login user is an owner.
+ * The bridge wall is therefore the only per-user authorization point for
+ * raw routes on every HTTP method:
+ *
+ * - `RAW_ROUTES` lists raw routes ordinary users MAY call, each gated by
+ *   `sessionId` ownership (`uploadFileBinary` POSTs; `session.export` and
+ *   `session.markdown` GET/HEADs — upstream reads the full stored transcript
+ *   by `?sessionId=` without checking ownership).
+ * - `ADMIN_ONLY_RAW_PATHS` lists raw routes belonging to the host's operator
+ *   surface (host desktop app launch, deliverables host-open, chat-import
+ *   operator account, plugin detail docs, experimental inspector, LiveShare
+ *   owner sign-in): ordinary users are denied on every method. Listing the
+ *   POST ones here also keeps them from tripping `onUnknownMethod`'s
+ *   "upstream renamed" warning (their pathnames are not wire methods).
+ * - Other non-POST `/api` requests (notably `/api/file?path=…` media preview)
+ *   pass for logged-in users: `/api/file` reads arbitrary host paths by
+ *   upstream design, a capability ordinary users already hold through
+ *   `terminal.*` and `directoryPicker.*` in `USER_ALLOWED`.
  */
 
 /** How the wall learns which resource a raw request would touch. */
 export type RawRouteOwnership = 'sessionId-query'
 
 export interface RawRouteRule {
-  /** The exact HTTP method the route serves (as Node spells it). */
-  readonly method: 'POST'
+  /** The exact HTTP methods the route serves (Node spelling, e.g. `POST`, `GET`). */
+  readonly methods: readonly string[]
   /** The exact pathname under the `/api` carrier. */
   readonly path: string
   /**
@@ -57,11 +71,50 @@ export interface RawRouteRule {
  */
 export const RAW_ROUTES: readonly RawRouteRule[] = [
   {
-    method: 'POST',
+    methods: ['POST'],
     path: '/api/session/uploadFileBinary',
     ownership: 'sessionId-query',
   },
+  {
+    methods: ['GET', 'HEAD'],
+    path: '/api/session.export',
+    ownership: 'sessionId-query',
+  },
+  {
+    methods: ['GET', 'HEAD'],
+    path: '/api/session.markdown',
+    ownership: 'sessionId-query',
+  },
 ]
+
+/**
+ * Raw `/api` pathnames restricted to administrators on every HTTP method.
+ * Ordinary users never reach these handlers; admins are unaffected.
+ */
+export const ADMIN_ONLY_RAW_PATHS: ReadonlySet<string> = new Set([
+  // ui-deliverables: host desktop app / deliverable summary surfaces
+  '/api/present.host', '/api/present.open',
+  '/api/changes.summary', '/api/changes.open', '/api/changes.diff',
+  // chat archive import (operator DeepSeek account data)
+  '/api/deepseek-chat-import/archive', '/api/deepseek-chat-import/account',
+  // bundle/market detail documents and images
+  '/api/plugin-manager/detail-file', '/api/plugin-market/detail-file',
+  // experimental inspector bootstrap (CDP debugging on the host)
+  '/api/experimental-inspector/bootstrap',
+  // LiveShare host-owner credential and sign-in flow
+  '/api/liveshare.ownerCredential', '/api/liveshare.ownerLoginStart',
+  '/api/liveshare.ownerLoginCancel', '/api/liveshare.ownerLoginStatus',
+])
+
+/** Exact pathname of an `/api` request URL (no percent-decoding). */
+export function rawPathname(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined
+  try {
+    return new URL(url, 'http://dsh-login.invalid/').pathname
+  } catch {
+    return undefined
+  }
+}
 
 export interface RawRouteMatch {
   readonly rule: RawRouteRule
@@ -72,21 +125,19 @@ export interface RawRouteMatch {
 /**
  * Match an `/api` request URL against {@link RAW_ROUTES}. The pathname is
  * compared exactly (no percent-decoding): a spelled-differently upload URL is
- * not this route and stays denied by the wire allow-list. A query parameter
- * that is absent or empty yields `sessionId: undefined` — callers must treat
- * that as "cannot prove ownership", never as "no check needed".
+ * not this route. A query parameter that is absent or empty yields
+ * `sessionId: undefined` — callers must treat that as "cannot prove ownership",
+ * never as "no check needed".
  */
 export function matchRawRoute(url: string | undefined, method: string | undefined): RawRouteMatch | undefined {
   if (url === undefined || method === undefined) return undefined
-  let parsed: URL
-  try {
-    parsed = new URL(url, 'http://dsh-login.invalid/')
-  } catch {
-    return undefined
-  }
-  const rule = RAW_ROUTES.find(candidate => candidate.method === method.toUpperCase() && candidate.path === parsed.pathname)
+  const pathname = rawPathname(url)
+  if (pathname === undefined) return undefined
+  const rule = RAW_ROUTES.find(candidate => candidate.methods.includes(method.toUpperCase()) && candidate.path === pathname)
   if (rule === undefined) return undefined
-  const rawSessionId = rule.ownership === 'sessionId-query' ? parsed.searchParams.get('sessionId') : null
+  const rawSessionId = rule.ownership === 'sessionId-query'
+    ? new URL(url, 'http://dsh-login.invalid/').searchParams.get('sessionId')
+    : null
   return {
     rule,
     sessionId: rawSessionId === null || rawSessionId === '' ? undefined : rawSessionId,
