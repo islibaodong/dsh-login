@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-27 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-28 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -940,3 +940,58 @@ Checked on built worktree `E:\code\deepseek-harness-wt-04rc1` (tag `dsh-v0.4.0-r
 - `ADMIN_ONLY_UI_PLUGINS` length = **15**, of which **0** appear in the vanilla graph (`presentDenyInVanilla` = `[]`). Consequently `applyUiGate` on unaugmented vanilla HTML changes **0** entries (`101 → 101`); on a pure vanilla profile an ordinary user's UI reduction comes from `window.__DSH_SESSION__` (`isAdmin: false` → `settings-panel.client.js` registers only 账户 with logout, hides 用户管理 and its sidebar entry) plus the wire allow-list (**159** ordinary vs **345** admin methods). `applyUiGate` HTML output passed upstream `parseBootManifest` (`101` parsed plugins, `3` batches).
 - When 3 real `ADMIN_ONLY_UI_PLUGINS` ids were injected into that real graph (`104` entries, `4` batches, one deny entry alone in a new batch), `filterBootGraph`/`applyUiGate` reduced to `101` entries and `3` batches (emptied batch dropped), kept every real entry, kept the target bundles' dependencies intact (none of those 3 is depended on by kept entries) and passed upstream `parseBootManifest` (`101` plugins). Malformed HTML (no boot graph) was returned byte-identical (fail-open).
 - Implication for named roles (§2–§4): on deployments without `@linxin666/*` plugins the boot-graph deny-list is a no-op today, so *visible* role-based UI separation on vanilla DSH relies on `window.__DSH_SESSION__` client-branching and slot/bundle selection. A future per-role UI policy that also hides official admin pages should either curate audited official bundle ids (checking `inject`/`external` reverse edges and slot dependencies so shared slots like `settings`/`settings.section` or `layout` slots never break) or use per-entry slot/component gates inside already-mounted bundles — never blind-deny-list all official settings bundles.
+
+### 2026-12-28 — DSH `0.4.0-rc.1` re-verification (dsh-login `0.3.35`)
+
+Checked on clean built worktree `E:\code\deepseek-harness-wt-04rc1` (tag `dsh-v0.4.0-rc.1`, commit
+`a27af8b2726eccfcbdbffc1c79b5100248bb81bc`; `origin/master` still 0 commits past the tag). Trigger:
+scheduled watch `0 12 * * *` Asia/Shanghai (2026-12-28). Full evidence in
+[`docs/adapt-dsh-0.4.0-rc.1.md`](./adapt-dsh-0.4.0-rc.1.md) §1 update note and §4.1.
+
+- **Release state change, not a new version:** `0.4.0-rc.1` remains the newest DSH version (published
+  2026-12-26; GitHub newest release still prerelease `v0.4.0-rc.1`; no `rc.2`/final or newer alpha). npm
+  `@deepseek-ai/dsh` dist-tags moved: **`latest` is now `0.4.0-rc.1`** (promoted from `0.3.0-rc.5` since the
+  2026-12-27 watch), so `latest` = `next` = `0.4.0-rc.1`, `alpha` = `0.4.0-alpha.3`. Extra `stage` tag points
+  to `0.0.0-stage.1` (published `2026-12-27T15:02:40.837Z`), an empty trusted-publishing bootstrap package
+  ("Install a released version instead"), not a DSH release. `dsh-login@0.3.35` already matches both
+  `latest` and `next` (`engines.dsh` `>=0.4.0-rc.1 <0.5.0-0`), so **no code change, version bump or npm
+  publish** was needed.
+- **§4 condition (a) still unmet — no native local human accounts or roles:**
+  - Greps in `packages`/`apps` at `dsh-v0.4.0-rc.1` re-run verbatim: `multi.?user|multiuser` = **1** hit
+    (`apps/desktop/scripts/windows-directory-installer.mjs:109`, NSIS `initMultiUser`);
+    `role.?based|\brbac\b` = **1** hit (`packages/api/remote-access/README.md:2`). Tracked
+    `packages/**/package.json` count (`git ls-files`) = **457**, unchanged; no user/role/member/principal packages.
+  - `PrincipalMap` base still declares only `owner` (`packages/typert/protocol/src/types.ts:455-458`).
+    Repo-wide `git grep "interface PrincipalMap" -- packages` finds no new production augmentation: only
+    LiveShare `'share-viewer'` (`packages/experimental/liveshare/src/host/viewer-principal.ts:17-24`), 19
+    `tests/` declarations and one serialized API-catalog string (`cordis-host-runner/src/api-catalog.ts:11767`).
+  - Blockers to non-owner principals are unchanged at exact 1-based lines: `registerPolicy` excludes
+    `'owner'` in its parameter type (`packages/api/remote-access/src/index.ts:153`) and throws on duplicate
+    kind (`:155`); `/api` exact Fetch routes hard-403 non-owner Peers with no override
+    (`packages/client/connection/src/rpc-host.ts:157`); plus owner-only `whenAccess` hooks, explicit
+    non-owner refusals (`open-in-app`/`deepseek-chat-import`/`device-hub`/`remote-connection`), no
+    non-owner event answering (`answers: false`), non-owner `principal` persisted in `session.prompt`
+    sources, and `graphFor` stripping `config` for non-owners. Keep tagged `{ kind: 'owner' }` Peers.
+- **Whole-UI role-gate status and named-role granularity (unchanged):**
+  - Binary `uiRoleGate` remains on by default. `ADMIN_ONLY_UI_PLUGINS` (`src/policy/capabilities.ts:107-123`)
+    is still **15** `@linxin666/*` ids and **0** `@deepseek-ai/*` ids → on vanilla rc.1 HTML (101 boot
+    entries, 3 batches, measured 2026-12-27) `applyUiGate` changes **0** entries. Visible separation on a
+    vanilla profile continues to come from `window.__DSH_SESSION__` (`isAdmin: false` → only 账户/logout in
+    settings panel, 用户管理 and sidebar entry hidden) plus the wire allow-list (**159** ordinary vs
+    **345** admin-reachable methods; **186** `ADMIN_ONLY_METHODS`, **1** `HOST_INTERNAL_METHODS`, **346** total).
+  - Wire surface verified live today by read-only `enumerateWireSurface` against the rc.1 worktree:
+    **346** methods, **0 added / 0 removed** vs `tests/fixtures/wire-surface.json`; fixture SHA-256
+    `C81C45ED2060A9E19A277B38C779788FAB12525E042CEBD4D1EB361B44F41A23` (pure LF, unchanged). Live
+    checkout cross-check in `tests/wire-surface.spec.ts` ran against `E:\code\deepseek-harness-wt-04rc1`
+    (`DSH_HARNESS_CHECKOUT` set) and passed **11/11**; full suite **29 files / 394 tests** green on Node
+    `24.22.3`, legacy smoke **40/40**, `verify:imports` / `build` / `assert:release` green and `dist/`
+    byte-identical (`git diff --exit-code -- dist/` exit 0).
+  - `pluginEvents/follow` remains in `ADMIN_ONLY_METHODS`, so non-admins still receive no HMR `graph`
+    pushes and HTML-only boot filtering holds. If a future named-role policy ever grants HMR to non-admins,
+    `frame.graph` must additionally be filtered per tagged `Peer` in `shadowStream` (never via
+    `clientModules.graphFor`, which cannot distinguish two `kind: 'owner'` users).
+  - Named-role cost stays **~2–3 developer-days** at bundle granularity (one `rolePolicy` driving page
+    `applyUiGate`/`filterBootGraph`, `classifyWireMethod` in `api-bridge-auth` + `dispatchVerdict`, raw-route
+    policy, `deriveCapabilities` + `/api/auth/capabilities`, settings-panel role editor, and **live** role
+    resolution rather than frozen `Peer`-tag snapshots) plus **~0.5–1 day per slot family** for in-bundle
+    slot gating. Not implemented speculatively while §4 condition (a) is unmet.
