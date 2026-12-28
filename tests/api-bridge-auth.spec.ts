@@ -12,6 +12,7 @@ import { MemoryCredentials } from './memory-credentials.ts'
 import { SessionStore } from '../src/state/session.ts'
 import { OwnershipIndex } from '../src/state/ownership.ts'
 import { createApiBridgeAuth, type ApiBridgeAuthDeps } from '../src/seam/api-bridge-auth.ts'
+import { ADMIN_ONLY_RAW_PATHS } from '../src/lib/raw-routes.ts'
 import * as DshLogin from '../src/index.ts'
 
 /**
@@ -294,6 +295,92 @@ describe('createApiBridgeAuth (unit)', () => {
       // The route is a raw pathname, not a wire method: the stale-allow-list
       // diagnostic must stay silent for it.
       expect(seen).toEqual([])
+    })
+  })
+
+  describe('raw export routes and admin-only raw paths (DSH 0.4.0-rc.1)', () => {
+    const runWall = async (
+      store: SessionStore,
+      ownership: OwnershipIndex,
+      token: string,
+      method: string,
+      url: string,
+      overrides: Partial<ApiBridgeAuthDeps> = {},
+    ): Promise<{ result: unknown; status: number | undefined; body: string | undefined; nextCalled: boolean }> => {
+      const wall = createApiBridgeAuth(unitDeps(store, { ownership, ...overrides }))
+      const res = fakeResponse()
+      let nextCalled = false
+      const result = await wall(
+        fakeRequest(`dsh_session=${token}`, { method, url }) as never,
+        res as never,
+        async () => { nextCalled = true; return 'inner' },
+      )
+      return { result, status: res.status, body: res.body, nextCalled }
+    }
+
+    it('admits owned session.export / session.markdown GET+HEAD and denies foreign or missing sessionId', async () => {
+      const store = new SessionStore(3600)
+      const ownership = new OwnershipIndex(join(mkdtempSync(join(tmpdir(), 'dsh-raw-export-')), 'o.json'))
+      ownership.record('sess-alice', 'alice')
+      ownership.record('sess-bob', 'bob')
+      const { token } = store.create('alice', false)
+
+      for (const path of ['/api/session.export', '/api/session.markdown']) {
+        for (const method of ['GET', 'HEAD']) {
+          const ok = await runWall(store, ownership, token, method, `${path}?sessionId=sess-alice`)
+          expect(ok.nextCalled, `${method} ${path} owned`).toBe(true)
+          expect(ok.status).toBeUndefined()
+
+          const foreign = await runWall(store, ownership, token, method, `${path}?sessionId=sess-bob`)
+          expect(foreign.nextCalled).toBe(false)
+          expect(foreign.status).toBe(403)
+          expect(JSON.parse(foreign.body!)).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+
+          const missing = await runWall(store, ownership, token, method, `${path}?includeDescendants=true`)
+          expect(missing.nextCalled).toBe(false)
+          expect(missing.status).toBe(400)
+          expect(JSON.parse(missing.body!)).toMatchObject({ ok: false, error: { code: 'invalid-arguments' } })
+        }
+        // POST on an export path is not the raw GET/HEAD route and is not a wire method either.
+        const post = await runWall(store, ownership, token, 'POST', `${path}?sessionId=sess-alice`, {
+          onUnknownMethod: () => {},
+        })
+        expect(post.nextCalled).toBe(false)
+        expect(post.status).toBe(403)
+      }
+    })
+
+    it('denies every ADMIN_ONLY_RAW_PATHS entry to non-admins on all methods without unknown-method warnings, and admits admins', async () => {
+      expect(ADMIN_ONLY_RAW_PATHS.size).toBe(14)
+      const store = new SessionStore(3600)
+      const ownership = new OwnershipIndex(join(mkdtempSync(join(tmpdir(), 'dsh-admin-raw-')), 'o.json'))
+      const { token: userToken } = store.create('alice', false)
+      const { token: adminToken } = store.create('root', true)
+
+      for (const path of ADMIN_ONLY_RAW_PATHS) {
+        for (const method of ['GET', 'POST', 'HEAD', 'DELETE']) {
+          const seen: string[] = []
+          const denied = await runWall(store, ownership, userToken, method, `${path}?sessionId=s-any`, {
+            onUnknownMethod: methodName => seen.push(methodName),
+          })
+          expect(denied.nextCalled, `non-admin ${method} ${path}`).toBe(false)
+          expect(denied.status).toBe(403)
+          expect(seen, `onUnknownMethod for ${path}`).toEqual([])
+        }
+        for (const method of ['GET', 'POST']) {
+          const adminOk = await runWall(store, ownership, adminToken, method, `${path}?x=1`)
+          expect(adminOk.nextCalled, `admin ${method} ${path}`).toBe(true)
+        }
+      }
+    })
+
+    it('still passes ordinary /api/file media reads for logged-in non-admins (host-path capability already open via terminal.*)', async () => {
+      const store = new SessionStore(3600)
+      const ownership = new OwnershipIndex(unitOwnershipPath)
+      const { token } = store.create('alice', false)
+      const out = await runWall(store, ownership, token, 'GET', '/api/file?path=E%3A%2Fcode%2Fpic.png')
+      expect(out.nextCalled).toBe(true)
+      expect(out.status).toBeUndefined()
     })
   })
 

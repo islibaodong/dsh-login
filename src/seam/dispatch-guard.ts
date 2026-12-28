@@ -33,13 +33,25 @@
  *    working.
  *  - `dispatchRpc` / `openWireStream` are shadowed to consult that tag:
  *    untagged peers (launch-token CLI/SDK sessions, host-internal callers)
- *    pass through untouched, admins pass, the `$events` endpoints pass (the
- *    UI needs the event stream and its result channel), everything else is
- *    checked against the shared wire-surface classification and per-id
- *    ownership, and `workspace.follow` streams are filtered frame-by-frame —
- *    mirroring the upstream workspace-controller's per-principal follow
- *    filter (baseline narrowing, `upsert`/`remove`/`order` delivery-set
- *    bookkeeping, `replace` resyncs).
+ *    pass through untouched, admins pass, the `$events`/`$events/result`
+ *    endpoints pass the method gate (upstream `$events/result` already binds
+ *    `clientId` to the exact `client.peer` identity and every dsh-login
+ *    session has its own `Peer`, so cross-user waterfall answers fail with
+ *    `gateway/interactions-forbidden`), everything else is checked against
+ *    the shared wire-surface classification and per-id ownership. Broadcast
+ *    streams are filtered frame-by-frame for non-admins: `workspace.follow`
+ *    (baseline narrowing, `upsert`/`remove`/`order` delivery-set bookkeeping,
+ *    `replace` resyncs), `session.searchStream` (`matches` batches),
+ *    `session.control` (`baseline` `value.projections` map + `projection`
+ *    frames — DSH 0.4.0-alpha.2+), `sessionStatus.follow` (`baseline.items` +
+ *    `changed.state`), and `$events` (an explicit allowlist of session-scoped
+ *    emits filtered by `sessionId` plus user-safe catalog notifications, and
+ *    `approval/request`/`user-questions/request` waterfalls filtered by
+ *    `agentId`; `cancel` forwarded only for waterfalls this stream actually
+ *    delivered). Upstream applies `remoteAccess.allows`/`decide` to these
+ *    streams, which is a no-op for `principal.kind === 'owner'` — i.e. for
+ *    every dsh-login peer — so without these filters any user could watch
+ *    every other user's transcripts, titles, goals and approval prompts.
  *
  * Everything is feature-detected and best-effort: if upstream renames a
  * surface, the guard installs nothing (with a startup warning) and the
@@ -63,6 +75,17 @@ export const REMOTE_EVENT_RESULT_ENDPOINT = '$events/result'
 
 /** The wire endpoint of the workspace tree snapshot stream. */
 const WORKSPACE_FOLLOW_ENDPOINT = 'workspace/follow'
+const SESSION_SEARCH_STREAM_ENDPOINT = 'session/searchStream'
+const SESSION_CONTROL_ENDPOINT = 'session/control'
+const SESSION_STATUS_FOLLOW_ENDPOINT = 'sessionStatus/follow'
+
+/**
+ * TTL for the owned-session snapshot used to filter high-frequency broadcast
+ * streams (`session/control`, `sessionStatus/follow`, `$events`). Direct
+ * sidecar entries (`ownership.lookup(id) === username`) always answer
+ * immediately without waiting for the cache to expire.
+ */
+const OWNED_SET_TTL_MS = 2000
 
 /** Wrapper cache bound so long-lived hosts do not accumulate wrappers. */
 const WRAPPER_CACHE_LIMIT = 1024
@@ -199,11 +222,63 @@ export function installAdmitShadow(
     }
     return isBrowser ? { rejection: 401 } : admission
   } as (this: unknown, request: IncomingMessage) => AdmitResult
-  target.admit = shadow
+  return replaceMethod(target, 'admit', original, shadow, hadOwnAdmit, warn)
+}
+
+/**
+ * Shadow a method property without ever throwing on frozen/non-configurable
+ * host surfaces: try plain assignment first, then defineProperty (covers
+ * writable:false + configurable:true getters), and if both fail warn and
+ * return a no-op disposer instead of aborting plugin startup.
+ */
+function replaceMethod(
+  target: Record<string, unknown>,
+  key: string,
+  original: unknown,
+  shadow: unknown,
+  hadOwn: boolean,
+  warn: (message: string) => void,
+): () => void {
+  let installed = false
+  try {
+    target[key] = shadow
+    installed = target[key] === shadow
+  } catch {
+    installed = false
+  }
+  if (!installed) {
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(target, key)
+      Object.defineProperty(target, key, {
+        value: shadow,
+        configurable: descriptor?.configurable ?? true,
+        enumerable: descriptor?.enumerable ?? true,
+        writable: descriptor?.writable ?? true,
+      })
+      installed = target[key] === shadow
+    } catch {
+      installed = false
+    }
+  }
+  if (!installed) {
+    warn(`dsh-login: stream guard could not shadow ${key} — property is not writable/configurable; channel left unguarded`)
+    return () => {}
+  }
   return () => {
-    if (target.admit !== shadow) return
-    if (hadOwnAdmit) target.admit = original
-    else delete target.admit
+    try {
+      if (target[key] !== shadow) return
+      if (hadOwn) {
+        try {
+          target[key] = original
+        } catch {
+          Object.defineProperty(target, key, { value: original, configurable: true, writable: true })
+        }
+      } else {
+        delete target[key]
+      }
+    } catch {
+      // Teardown must never throw.
+    }
   }
 }
 
@@ -284,12 +359,7 @@ function shadowRpc(target: Record<string, unknown>, deps: DispatchGuardDeps, war
     if (await refreshedVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === 'deny') return deniedRpc()
     return original.apply(this, args)
   } as (this: unknown, ...args: unknown[]) => unknown
-  target.dispatchRpc = shadow
-  return () => {
-    if (target.dispatchRpc !== shadow) return
-    if (hadOwn) target.dispatchRpc = original
-    else delete target.dispatchRpc
-  }
+  return replaceMethod(target, 'dispatchRpc', original, shadow, hadOwn, warn)
 }
 
 function shadowStream(target: Record<string, unknown>, deps: DispatchGuardDeps, warn: (message: string) => void): () => void {
@@ -305,16 +375,28 @@ function shadowStream(target: Record<string, unknown>, deps: DispatchGuardDeps, 
     }
     const result = await original.apply(this, args)
     if (endpoint === WORKSPACE_FOLLOW_ENDPOINT) {
-      return wrapFollowSource(result, args[3], deps, warn)
+      return wrapFilteredStreamSource('workspace.follow', result, args[3], deps, warn,
+        (stream, user) => filterWorkspaceFollowFrames(stream, deps, user))
+    }
+    if (endpoint === SESSION_SEARCH_STREAM_ENDPOINT) {
+      return wrapFilteredStreamSource('session.searchStream', result, args[3], deps, warn,
+        (stream, user) => filterSessionSearchFrames(stream, deps, user))
+    }
+    if (endpoint === SESSION_CONTROL_ENDPOINT) {
+      return wrapFilteredStreamSource('session.control', result, args[3], deps, warn,
+        (stream, user) => filterSessionControlFrames(stream, deps, user))
+    }
+    if (endpoint === SESSION_STATUS_FOLLOW_ENDPOINT) {
+      return wrapFilteredStreamSource('sessionStatus.follow', result, args[3], deps, warn,
+        (stream, user) => filterSessionStatusFrames(stream, deps, user))
+    }
+    if (endpoint === REMOTE_EVENT_STREAM_ENDPOINT) {
+      return wrapFilteredStreamSource('$events', result, args[3], deps, warn,
+        (stream, user) => filterRemoteEventFrames(stream, deps, user, warn, warnedUnknown))
     }
     return result
   }
-  target.openWireStream = shadow
-  return () => {
-    if (target.openWireStream !== shadow) return
-    if (hadOwn) target.openWireStream = original
-    else delete target.openWireStream
-  }
+  return replaceMethod(target, 'openWireStream', original, shadow, hadOwn, warn)
 }
 
 /**
@@ -378,20 +460,297 @@ function readDispatchArgs(payload: unknown): unknown {
   return (payload as { args?: unknown }).args
 }
 
-function wrapFollowSource(
+function wrapFilteredStreamSource(
+  label: string,
   source: unknown,
   peer: unknown,
   deps: DispatchGuardDeps,
   warn: (message: string) => void,
+  makeFilter: (stream: AsyncIterable<unknown>, user: PeerUser) => AsyncIterable<unknown>,
 ): unknown {
   const user = peerUser(peer)
   if (user === undefined || user.isAdmin) return source
   if (typeof source !== 'object' || source === null) return source
   if (typeof (source as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] !== 'function') {
-    warn('dsh-login: workspace.follow guard skipped — upstream stream handle is not async-iterable')
+    warn(`dsh-login: ${label} guard skipped — upstream stream handle is not async-iterable`)
     return source
   }
-  return filterWorkspaceFollowFrames(source as AsyncIterable<unknown>, deps, user)
+  return makeFilter(source as AsyncIterable<unknown>, user)
+}
+
+interface OwnedResolver {
+  isOwned: (id: string) => Promise<boolean>
+  set: () => Promise<ReadonlySet<string>>
+}
+
+/**
+ * Owned-session lookup for broadcast-stream filters: direct sidecar hits
+ * answer synchronously inside `isOwned` without a probe; the full probe
+ * (`probeOwnedSessionIds`, which runs host `session.list` plus lineage
+ * closure) is cached for `ttlMs` and deduplicated while in flight. `ttlMs <= 0`
+ * forces a fresh probe per batch (`session.searchStream` batches are few).
+ */
+function createOwnedResolver(username: string, deps: DispatchGuardDeps, ttlMs: number): OwnedResolver {
+  let cached: { at: number; value: ReadonlySet<string> } | undefined
+  let inflight: Promise<ReadonlySet<string>> | undefined
+  const load = async (force: boolean): Promise<ReadonlySet<string>> => {
+    const now = Date.now()
+    if (!force && ttlMs > 0 && cached !== undefined && now - cached.at < ttlMs) return cached.value
+    if (inflight !== undefined) return inflight
+    const run = probeOwnedSessionIds(username, deps.ownership, deps.sessionSource())
+      .then((value) => {
+        cached = { at: Date.now(), value }
+        return value
+      })
+      .finally(() => {
+        inflight = undefined
+      })
+    inflight = run
+    return run
+  }
+  return {
+    async isOwned(id: string): Promise<boolean> {
+      if (deps.ownership.lookup(id) === username) return true
+      const set = await load(ttlMs <= 0)
+      return set.has(id)
+    },
+    set: () => load(ttlMs <= 0),
+  }
+}
+
+/**
+ * Filter a `session.searchStream` frame stream down to one user's owned
+ * sessions (DSH 0.4.0-rc.1 retired unary `session.search` for this stream).
+ * Upstream searches the whole Host's session-search index with no principal
+ * scope (`sessionId` is not even a request field), so `matches` items are
+ * narrowed to owned session ids on every batch; `done` frames carry only
+ * aggregate progress booleans and pass; unrecognized frames fail closed.
+ */
+export async function* filterSessionSearchFrames(
+  source: AsyncIterable<unknown>,
+  deps: DispatchGuardDeps,
+  user: { username: string },
+): AsyncGenerator<unknown, void, undefined> {
+  const owned = createOwnedResolver(user.username, deps, 0)
+  for await (const raw of source) {
+    if (typeof raw !== 'object' || raw === null) continue
+    const frame = raw as { type?: unknown; items?: unknown }
+    if (frame.type === 'matches') {
+      if (!Array.isArray(frame.items)) continue
+      const ownedSet = await owned.set()
+      const items = frame.items.filter((item): item is Record<string, unknown> => {
+        if (typeof item !== 'object' || item === null) return false
+        const sessionId = (item as { sessionId?: unknown }).sessionId
+        return typeof sessionId === 'string' && sessionId !== '' && ownedSet.has(sessionId)
+      })
+      yield { ...frame, items }
+      continue
+    }
+    if (frame.type === 'done') yield frame
+  }
+}
+
+/**
+ * Filter a `session.control` stream (`session-control` DSH 0.4.0-alpha.2+)
+ * down to the caller's owned sessions. Upstream narrows `baseline.value.projections`
+ * and `projection.sessionId` with `remoteAccess.allows`, which is a no-op for
+ * owner principals (every dsh-login peer). Unknown frame shapes fail closed.
+ */
+export async function* filterSessionControlFrames(
+  source: AsyncIterable<unknown>,
+  deps: DispatchGuardDeps,
+  user: { username: string },
+  ttlMs: number = OWNED_SET_TTL_MS,
+): AsyncGenerator<unknown, void, undefined> {
+  const owned = createOwnedResolver(user.username, deps, ttlMs)
+  for await (const raw of source) {
+    if (!isPlainishObject(raw)) continue
+    const frame = raw as { type?: unknown; value?: unknown; sessionId?: unknown }
+    if (frame.type === 'baseline') {
+      if (!isPlainishObject(frame.value)) continue
+      const value = frame.value as Record<string, unknown> & { projections?: unknown }
+      if (!isPlainishObject(value.projections)) continue
+      const projections: Record<string, unknown> = {}
+      for (const [sessionId, projection] of Object.entries(value.projections)) {
+        if (await owned.isOwned(sessionId)) projections[sessionId] = projection
+      }
+      yield { ...frame, value: { ...value, projections } }
+      continue
+    }
+    if (frame.type === 'projection' && typeof frame.sessionId === 'string') {
+      if (await owned.isOwned(frame.sessionId)) yield frame
+    }
+  }
+}
+
+/**
+ * Filter a `sessionStatus.follow` stream (`ui-session-status`) down to the
+ * caller's owned sessions (`baseline.items` / `changed.state`). Upstream's
+ * `remoteAccess.allows` filter passes everything for owner principals.
+ */
+export async function* filterSessionStatusFrames(
+  source: AsyncIterable<unknown>,
+  deps: DispatchGuardDeps,
+  user: { username: string },
+  ttlMs: number = OWNED_SET_TTL_MS,
+): AsyncGenerator<unknown, void, undefined> {
+  const owned = createOwnedResolver(user.username, deps, ttlMs)
+  for await (const raw of source) {
+    if (!isPlainishObject(raw)) continue
+    const frame = raw as { type?: unknown; items?: unknown; state?: unknown }
+    if (frame.type === 'baseline') {
+      if (!Array.isArray(frame.items)) continue
+      const items: unknown[] = []
+      for (const item of frame.items) {
+        if (!isPlainishObject(item) || typeof item.sessionId !== 'string') continue
+        if (await owned.isOwned(item.sessionId)) items.push(item)
+      }
+      yield { ...frame, items }
+      continue
+    }
+    if (frame.type === 'changed' && isPlainishObject(frame.state) && typeof frame.state.sessionId === 'string') {
+      if (await owned.isOwned(frame.state.sessionId)) yield frame
+    }
+  }
+}
+
+/**
+ * `emit` events on `$events` whose first argument is a sessionId
+ * (`Agent.id` equals `sessionId` for root sessions; `agent-preset/selected` is
+ * `(sessionId, agentPreset)`).
+ */
+const SESSION_ARG0_EVENT_EMITS: ReadonlySet<string> = new Set([
+  'api-session/activity', 'api-session/error', 'api-session/removed', 'api-session/status',
+  'agent-preset/selected',
+])
+
+/** `emit` events on `$events` whose first argument carries `.sessionId`. */
+const SESSION_ARG0_FIELD_EVENT_EMITS: ReadonlySet<string> = new Set([
+  'api-session/added', // SessionSummary.sessionId
+  'goal/activation-changed', // GoalActivationChanged.sessionId
+])
+
+/**
+ * Instance-level `emit` events on `$events` that carry no cross-user data and
+ * back user-allowed read RPCs (`commands.list`, `models.catalog`/`llm.*`,
+ * `permissionPresets.catalog`, `schedule.*`). Every other `emit` in
+ * `API_REMOTE_FORWARDED_EVENTS` (credentials, settings, plugin manager/market,
+ * deepseek-account sign-in, cordis runner prompts, web/auxiliary-model config)
+ * is host-operator surface and is dropped for ordinary users, fail-closed like
+ * unknown wire methods.
+ */
+const USER_BENIGN_EVENT_EMITS: ReadonlySet<string> = new Set([
+  'commands/change', 'llm/adapters-updated', 'llm/models-updated',
+  'permission-presets/catalog-changed', 'schedule/changed',
+])
+
+/**
+ * Agent-scoped `$events` waterfalls ordinary users must still receive for
+ * their OWN agents so permission prompts and AskUserQuestion dialogs do not
+ * hang. Upstream strips `agent` from `request`, leaving `agentId` on the frame
+ * as the resource to check. Upstream `$events/result` binds `clientId` to
+ * `client.peer` and `pending.deliveries`, so a filtered user can only answer
+ * waterfalls delivered to their own peer.
+ */
+const USER_AGENT_WATERFALLS: ReadonlySet<string> = new Set([
+  'approval/request', 'user-questions/request',
+])
+
+function isPlainishObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Filter the `$events` broadcast stream for one non-admin user:
+ *
+ *  - the leading `ready` frame (and only before later frames) passes so the
+ *    client handshake completes with its `clientId`/`host`;
+ *  - session-scoped `emit` events pass only for session ids this user owns
+ *    (resolved through `createOwnedResolver` with a TTL cache, since
+ *    `api-session/activity` fires on every session update);
+ *  - `USER_BENIGN_EVENT_EMITS` pass; all other `emit` events are dropped and
+ *    warned once per event name (via the shared `warned` set);
+ *  - `approval/request` and `user-questions/request` `waterfall` frames pass
+ *    only when `frame.agentId` is an owned session/agent id; delivered
+ *    `eventId`s are tracked so `cancel` frames are forwarded only for
+ *    waterfalls this very stream delivered;
+ *  - malformed frames fail closed.
+ */
+export async function* filterRemoteEventFrames(
+  source: AsyncIterable<unknown>,
+  deps: DispatchGuardDeps,
+  user: { username: string },
+  warn?: (message: string) => void,
+  warnedEvents: Set<string> = new Set(),
+  ttlMs: number = OWNED_SET_TTL_MS,
+): AsyncGenerator<unknown, void, undefined> {
+  const owned = createOwnedResolver(user.username, deps, ttlMs)
+  const deliveredWaterfalls = new Set<string>()
+  let readySeen = false
+  for await (const raw of source) {
+    if (!isPlainishObject(raw)) continue
+    const frame = raw as {
+      type?: unknown
+      event?: unknown
+      args?: unknown
+      agentId?: unknown
+      eventId?: unknown
+    }
+    if (frame.type === 'ready') {
+      if (!readySeen) {
+        readySeen = true
+        yield raw
+      }
+      continue
+    }
+    if (!readySeen) continue
+
+    if (frame.type === 'emit') {
+      if (typeof frame.event !== 'string' || !Array.isArray(frame.args)) continue
+      const name = frame.event
+      if (SESSION_ARG0_EVENT_EMITS.has(name)) {
+        const id = frame.args[0]
+        if (typeof id === 'string' && await owned.isOwned(id)) yield raw
+        continue
+      }
+      if (SESSION_ARG0_FIELD_EVENT_EMITS.has(name)) {
+        const first = frame.args[0]
+        const id = isPlainishObject(first) ? first.sessionId : undefined
+        if (typeof id === 'string' && await owned.isOwned(id)) yield raw
+        continue
+      }
+      if (USER_BENIGN_EVENT_EMITS.has(name)) {
+        yield raw
+        continue
+      }
+      if (!warnedEvents.has(name)) {
+        warnedEvents.add(name)
+        warn?.(`dsh-login: $events guard dropped non-user or unknown event '${name}' for non-admin users`)
+      }
+      continue
+    }
+
+    if (frame.type === 'waterfall') {
+      if (typeof frame.event !== 'string') continue
+      if (!USER_AGENT_WATERFALLS.has(frame.event)) {
+        if (!warnedEvents.has(frame.event)) {
+          warnedEvents.add(frame.event)
+          warn?.(`dsh-login: $events guard dropped non-user waterfall '${frame.event}' for non-admin users`)
+        }
+        continue
+      }
+      if (typeof frame.agentId !== 'string' || typeof frame.eventId !== 'string') continue
+      if (await owned.isOwned(frame.agentId)) {
+        deliveredWaterfalls.add(frame.eventId)
+        yield raw
+      }
+      continue
+    }
+
+    if (frame.type === 'cancel') {
+      if (typeof frame.eventId === 'string' && deliveredWaterfalls.delete(frame.eventId)) yield raw
+    }
+  }
 }
 
 /**

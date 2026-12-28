@@ -1,7 +1,7 @@
-# dsh-login bundle patch: insert the plugin and take over the web runtime.
+# dsh-login bundle patch: mount the login wall alongside the native web stack.
 #
 # Applied as a bundle layer when installed via
-#   dsh plugin --profile web add github:islibaodong/dsh-login
+#   dsh plugin --profile web add @islibaodong/dsh-login
 # (this file is declared in package.json's dsh.bundle.patch).
 #
 # Accounts: no pre-configuration needed. On first visit the /login page shows
@@ -9,34 +9,31 @@
 # scrypt-hashed in the DSH credentials system under ref
 # DSH_LOGIN_PASSWORD_USERS); admins then manage users from the GUI settings
 # panel (设置→用户管理).
-#
-# IMPORTANT: dsh-login claims the webserver fallback seat (the single
-# seat for everything no named route claims). The dsh-web-app bundle's
-# `web-runtime` row mounts the frontend-static fallback owner, so that
-# row is disabled here; dsh-login re-provides the webRuntime service
-# (LAN trust for the /api fence + DSH_WEB_URL) and serves the dist
-# itself through the authenticated gateway.
 
-# OPPORTUNITY (option A, DSH ≥ 0.1.5-alpha.1): dsh-login no longer takes over
-# the `/api` carrier. The shipped `connection` row (dsh-client-connection)
-# stays ENABLED and owns the /api transport + its browser session auth; the
-# `api-remotes` / `api-gateway` rows keep feeding the live Remote streams.
-# dsh-login instead composes its per-user login wall and ownership layer on
-# top of that native stack (see docs/adapt-dsh-0.1.5.md). The gateway below
-# (fallback seat) serves the SPA to authenticated users and runs the upstream
-# connection.authorizeIndex handshake on index responses, so the browser picks
-# up its /api cookie from the enabled connection row.
+# NATIVE STACK PRESERVED: dsh-login NEVER disables `web-runtime` and never
+# claims the webserver fallback seat. Upstream `web-runtime` keeps providing
+# `webApp`/`webRuntime` (for `harness-dev-context`, `remote-connection` and
+# operator tooling) and keeps printing / opening the canonical URL, while
+# `frontend-static` owns the fallback seat and `connection` owns `/api` plus
+# launch-token pairing (`/?token=...`) and `/api` browser auth.
+#
+# dsh-login layers its wall BEFORE route dispatch on the `webserver/request`
+# waterfall (GET/HEAD page navigations without a live dsh_session cookie 302 to
+# /login; authenticated index requests are served through native
+# `webServer.readResource` so <base>, index injections and frontend-static
+# headers apply) and on `connection` (`connection/request` bridge wall,
+# `connection.authentication` provider, dispatch-seam shadows). Because
+# `web-runtime` stays enabled, unloading dsh-login — or skipping its bundle on
+# an incompatible host (`engines.dsh`) — leaves the native GUI fully working.
+
 - insert:
     - id: dsh-login
       name: '@islibaodong/dsh-login'
       config:
         password: DSH_LOGIN_PASSWORD
-        # distIndex: '' resolves @deepseek-ai/dsh-web-frontend/dist automatically.
+        # distIndex: '' resolves @deepseek-ai/dsh-web-frontend/dist automatically
+        # and is only used as a fallback for minimal compositions without
+        # frontend-static.
         sessionTtl: 604800
-        takeOverWebRuntime: true
+        takeOverWebRuntime: false
         enabled: true
-
-# The web-runtime row's fallback claim conflicts with dsh-login's gateway;
-# dsh-login re-provides webRuntime, so disabling it is safe.
-- id: web-runtime
-  disabled: true

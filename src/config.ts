@@ -15,10 +15,10 @@ export interface Config {
   /** Whether the gateway is active (default: true). When false, the plugin
    * registers no routes and the usual frontend fallback serves as usual. */
   enabled: boolean
-  /** Whether dsh-login takes over the `webRuntime` service and the fallback
-   * seat from the dsh-web-app `web-runtime` row (default: true). The shipped
-   * cordis.patch.yml disables that row; enabling this without disabling it
-   * makes the second fallback registration fail the boot. */
+  /** Legacy opt-in for minimal compositions that do NOT ship the dsh-web-app
+   * `web-runtime` row: also provides `webRuntime` (if absent). Default false —
+   * the shipped cordis.patch.yml keeps native `web-runtime` and `frontend-static`
+   * enabled and dsh-login never claims the fallback seat. */
   takeOverWebRuntime: boolean
   /** Explicit trusted authorities (from --trusted-host), appended after the
    * LAN literals, exactly like dsh-web-app's resolveLanTrust. */
@@ -107,7 +107,7 @@ export const Config: z<Config> = z.object({
   dataDir: z.string().default(''),
   sessionTtl: z.natural().default(604800),
   enabled: z.boolean().default(true),
-  takeOverWebRuntime: z.boolean().default(true),
+  takeOverWebRuntime: z.boolean().default(false),
   trustedHosts: z.array(String).default([]),
   autoTrustHosts: z.boolean().default(true),
   defaultWorkspace: z.boolean().default(true),

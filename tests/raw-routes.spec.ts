@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { endpointFromUrl } from '../src/seam/api-bridge-auth.ts'
 import { WIRE_SURFACE, isKnownWireMethod, isUserAllowed } from '../src/lib/api-filter.ts'
-import { RAW_ROUTES, matchRawRoute } from '../src/lib/raw-routes.ts'
+import { ADMIN_ONLY_RAW_PATHS, RAW_ROUTES, matchRawRoute } from '../src/lib/raw-routes.ts'
 
 describe('raw route table (issue #13)', () => {
   it('recognizes the browser upload path as a raw POST route', () => {
@@ -23,6 +23,25 @@ describe('raw route table (issue #13)', () => {
     // The method is compared case-insensitively so Node's normalized spelling
     // cannot slip past the table.
     expect(matchRawRoute('/api/session/uploadFileBinary?sessionId=sess-1', 'post')?.sessionId).toBe('sess-1')
+  })
+
+  it('matches session export GET/HEAD routes with sessionId ownership and no other methods', () => {
+    for (const path of ['/api/session.export', '/api/session.markdown']) {
+      for (const method of ['GET', 'HEAD', 'get', 'head']) {
+        expect(matchRawRoute(`${path}?sessionId=sess-9&includeDescendants=true`, method)?.sessionId).toBe('sess-9')
+      }
+      expect(matchRawRoute(`${path}?sessionId=sess-9`, 'POST')).toBeUndefined()
+      expect(matchRawRoute(path, 'GET')?.sessionId).toBeUndefined()
+    }
+  })
+
+  it('keeps ADMIN_ONLY_RAW_PATHS unique, under /api, and disjoint from RAW_ROUTES', () => {
+    expect(ADMIN_ONLY_RAW_PATHS.size).toBe(14)
+    const rawPaths = new Set(RAW_ROUTES.map(r => r.path))
+    for (const path of ADMIN_ONLY_RAW_PATHS) {
+      expect(path.startsWith('/api/')).toBe(true)
+      expect(rawPaths.has(path)).toBe(false)
+    }
   })
 
   it('reports a missing or empty sessionId as undefined (never as "no check needed")', () => {
@@ -45,7 +64,7 @@ describe('raw route table (issue #13)', () => {
       expect(isUserAllowed(name!)).toBe(false)
       // The browser spelling the wall matches is the dotted form the
       // endpointFromUrl helper derives, not the raw pathname.
-      expect(name).toBe('session.uploadFileBinary')
+      expect(['session.uploadFileBinary', 'session.export', 'session.markdown']).toContain(name)
     }
   })
 })

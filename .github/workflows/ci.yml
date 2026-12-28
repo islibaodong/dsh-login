@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ['24.9.0', '24.x']
+        node-version: ['24.22.3', '24.x']
     steps:
       - name: Checkout dsh-login
         uses: actions/checkout@v4
@@ -27,7 +27,8 @@ jobs:
           check-latest: true
           cache: npm
 
-      # Use the released DSH dependencies pinned in package-lock.json.
+      # Use the released dev dependencies pinned in package-lock.json (none of
+      # them are shipped as dependencies/peers of the plugin itself).
       # The Vitest suite includes real HTTP and full-plugin integration tests.
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
@@ -43,6 +44,9 @@ jobs:
 
       - name: Build plugin bundles
         run: npm run build
+
+      - name: Assert release package hygiene
+        run: npm run assert:release
 
       - name: Verify committed bundles are current
         run: git diff --exit-code -- dist/

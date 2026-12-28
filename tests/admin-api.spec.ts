@@ -469,6 +469,22 @@ describe('/api/auth/admin/settings/remote-web-ui-compat', () => {
     expect((await req(port, 'POST', '/api/auth/admin/settings/remote-web-ui-compat', { enabled: true }, bobCookie)).status).toBe(403)
     expect((await req(port, 'GET', '/api/auth/admin/settings/remote-web-ui-compat')).status).toBe(401)
   })
+
+  it('never throws and never persists the flag change when the applier rejects', { timeout: 60_000 }, async () => {
+    const { port, compatSetting } = await boot({
+      rootPassword: 'rootpw',
+      compat: {
+        onApply: async () => {
+          throw new Error('simulated remote-web-ui settings failure')
+        },
+      },
+    })
+    const rootCookie = await loginCookie(port, 'root', 'rootpw')
+    expect(compatSetting.get()).toBe(true)
+    const off = await req(port, 'POST', '/api/auth/admin/settings/remote-web-ui-compat', { enabled: false }, rootCookie)
+    expect(off.status).toBe(503)
+    expect(compatSetting.get()).toBe(true)
+  })
 })
 
 describe('/api/auth/admin/settings/sidebar', () => {
