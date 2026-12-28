@@ -419,6 +419,23 @@ describe('dispatch guard regression coverage (issue #11)', () => {
     await expect(follow('s-alice')).resolves.toBeDefined()
   })
 
+  // Two users can open the same directory; the index then keeps only the last one as owner.
+  it('lets a user create a session in a shared workspace, but not reuse or manage what others own', async () => {
+    const h = harness()
+    h.ownership.record('ws-shared', 'bob')
+    h.ownership.record('s-bob', 'bob')
+    const { token } = h.store.create('alice', false)
+    const peer = h.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer
+    const call = (endpoint: string, request: unknown): Promise<unknown> =>
+      h.gateway.dispatchRpc(endpoint, { args: { request } }, new AbortController().signal, peer)
+    expect(await call('session/create', { workspaceId: 'ws-shared' })).toEqual({ ok: true, value: null })
+    expect(await call('session/create', { workspaceId: 'ws-shared', sessionId: 's-bob' })).toEqual(deniedRpc())
+    expect(await call('session/create', { workspaceId: 's-bob', sessionId: 's-bob' })).toEqual(deniedRpc())
+    for (const endpoint of ['workspace/rename', 'workspace/delete', 'workspace/archiveAllSessions']) {
+      expect(await call(endpoint, { workspaceId: 'ws-shared' })).toEqual(deniedRpc())
+    }
+  })
+
   // The children are only known to the session list, not to the ownership index.
   it('admits a new subagent of an owned session, but not one of a foreign session', async () => {
     const h = harness(() => ({

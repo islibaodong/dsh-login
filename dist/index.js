@@ -3077,7 +3077,11 @@ function dispatchVerdict(endpoint, payload, peer, deps, warnedUnknown, warn) {
     }
     return "deny";
   }
-  const args = readDispatchArgs(payload);
+  let args = readDispatchArgs(payload);
+  if (endpoint === "session/create") {
+    const { request } = args ?? {};
+    args = { ...args, request: { ...request, workspaceId: void 0 } };
+  }
   for (const id of guardedIds(args)) {
     if (deps.ownership.lookup(id) !== user.username) return "deny";
   }

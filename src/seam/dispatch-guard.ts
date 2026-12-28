@@ -448,7 +448,13 @@ function dispatchVerdict(
     }
     return 'deny'
   }
-  const args = readDispatchArgs(payload)
+  let args = readDispatchArgs(payload)
+  if (endpoint === 'session/create') {
+    // Users can open the same directory, but the index keeps one owner per
+    // workspace. The new session is the caller's own, so only skip that id.
+    const { request } = (args ?? {}) as { request?: object }
+    args = { ...(args as object), request: { ...request, workspaceId: undefined } }
+  }
   for (const id of guardedIds(args)) {
     if (deps.ownership.lookup(id) !== user.username) return 'deny'
   }
