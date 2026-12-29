@@ -261,6 +261,10 @@ export function createApiBridgeAuth(deps: ApiBridgeAuthDeps): ApiBridgeAuthListe
 
     const endpoint = endpointFromUrl(request.url)
     if (endpoint === undefined) return next()
+    // Answers to approvals and AskUserQuestion, not a wire method. Upstream ties
+    // the answer to the caller's own $events stream, and the dispatch guard keeps
+    // other users' (random) eventIds out of that stream.
+    if (endpoint === '$events.result') return next()
     if (!USER_ALLOWED.has(endpoint)) {
       // Diagnose upstream renames: a known admin method denied here is the
       // ordinary boundary, an unknown one means the allow-list is stale.

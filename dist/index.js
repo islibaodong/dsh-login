@@ -3681,6 +3681,7 @@ function createApiBridgeAuth(deps) {
     if (request.method !== "POST") return next();
     const endpoint = endpointFromUrl(request.url);
     if (endpoint === void 0) return next();
+    if (endpoint === "$events.result") return next();
     if (!USER_ALLOWED.has(endpoint)) {
       if (!isKnownWireMethod(endpoint)) {
         try {

@@ -189,6 +189,32 @@ describe('createApiBridgeAuth (unit)', () => {
     expect(res.status).toBe(403)
   })
 
+  it('admits a non-admin answer to a forwarded event ($events/result), and only that $events endpoint', async () => {
+    const store = new SessionStore(3600)
+    const { token } = store.create('alice', false)
+    const unknown: string[] = []
+    const wall = createApiBridgeAuth(unitDeps(store, { onUnknownMethod: method => unknown.push(method) }))
+    const post = async (url: string, cookie?: string) => {
+      const res = fakeResponse()
+      const body = JSON.stringify({ type: 'client-request', rpcId: 'rpc-1', method: url.slice('/api/'.length), payload: {} })
+      const result = await wall(fakeRequest(cookie, { method: 'POST', url, body }) as never, res as never, async () => 'inner')
+      return { result, res }
+    }
+
+    const answered = await post('/api/$events/result', `dsh_session=${token}`)
+    expect(answered.result).toBe('inner')
+    expect(answered.res.status).toBeUndefined()
+    expect(unknown).toEqual([])
+
+    const anonymous = await post('/api/$events/result')
+    expect(anonymous.result).toBeUndefined()
+    expect(anonymous.res.status).toBe(401)
+
+    const other = await post('/api/$events/other', `dsh_session=${token}`)
+    expect(other.result).toBeUndefined()
+    expect(JSON.parse(other.res.body!).result.error.code).toBe('forbidden')
+  })
+
   describe('raw upload route (issue #13)', () => {
     const rawOwnershipPath = join(mkdtempSync(join(tmpdir(), 'dsh-raw-upload-')), 'ownership.json')
 
