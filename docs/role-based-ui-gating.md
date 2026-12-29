@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-28 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-29 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -995,3 +995,43 @@ scheduled watch `0 12 * * *` Asia/Shanghai (2026-12-28). Full evidence in
     policy, `deriveCapabilities` + `/api/auth/capabilities`, settings-panel role editor, and **live** role
     resolution rather than frozen `Peer`-tag snapshots) plus **~0.5–1 day per slot family** for in-bundle
     slot gating. Not implemented speculatively while §4 condition (a) is unmet.
+
+### 2026-12-29 — DSH `0.4.0-rc.1` re-verification (dsh-login `0.3.35`)
+
+Checked on the clean built worktree `E:\code\deepseek-harness-wt-04rc1` at tag `dsh-v0.4.0-rc.1`
+(`a27af8b2726eccfcbdbffc1c79b5100248bb81bc`; `origin/master` still has 0 commits past the tag).
+Trigger: scheduled watch `0 12 * * *` Asia/Shanghai (2026-12-29). Full evidence in
+[`docs/adapt-dsh-0.4.0-rc.1.md`](./adapt-dsh-0.4.0-rc.1.md) §1 update note and §4.2.
+
+- **Release state unchanged since 2026-12-28:** `0.4.0-rc.1` remains the newest DSH release and
+  newest real npm version; GitHub's newest release is still prerelease `v0.4.0-rc.1`; npm has
+  `latest=next=0.4.0-rc.1`, `alpha=0.4.0-alpha.3`, and only the unchanged empty
+  `stage=0.0.0-stage.1` trusted-publishing placeholder. `dsh-login@0.3.35` already matches it, so
+  **no code adaptation, version bump or npm publish** is needed; `.env` was not read or used.
+- **§4 condition (a) still unmet — no native local human accounts or roles.** Fresh greps on the
+  tag still produce **1** hit each for `multi.?user|multiuser` (NSIS installer macro
+  `apps/desktop/scripts/windows-directory-installer.mjs:109`) and `role.?based|\brbac\b`
+  (`packages/api/remote-access/README.md:2`); tracked `packages/**/package.json` count remains
+  **457**. `PrincipalMap` still declares only `owner` (`packages/typert/protocol/src/types.ts:455-458`);
+  the only production augmentation remains LiveShare's experimental `share-viewer`
+  (`packages/experimental/liveshare/src/host/viewer-principal.ts:17-24`). Non-owner principals are
+  still refused by `remoteAccess.registerPolicy` (`packages/api/remote-access/src/index.ts:153`)
+  and hard-403ed on exact `/api` Fetch routes (`packages/client/connection/src/rpc-host.ts:157`),
+  so dsh-login keeps tagged `{ kind: 'owner' }` Peers and its own account/ownership layer.
+- **Whole-UI role-gating status unchanged.** The binary admin/ordinary gate (`uiRoleGate`) remains
+  shipped and enabled by default. `ADMIN_ONLY_UI_PLUGINS` (`src/policy/capabilities.ts:107-123`)
+  still contains **15** `@linxin666/*` bundles and **0** `@deepseek-ai/*` bundles; on the vanilla
+  rc.1 profile measured 2026-12-27 (101 boot entries / 3 batches), `applyUiGate` removed no entries.
+  Ordinary-user UI reduction there comes from `window.__DSH_SESSION__` client branching plus the
+  wire allow-list (**159** user / **186** admin-only / **1** host-internal = **346**), with
+  `pluginEvents/follow` still admin-only so non-admins receive no unfiltered HMR graph pushes.
+  Arbitrary named roles remain **feasible purely in-plugin at bundle granularity**, estimated
+  **~2–3 developer-days** (one shared `rolePolicy` across page `applyUiGate`/`filterBootGraph`,
+  bridge + dispatch guards, raw routes, capability advertisement and a role editor, with live role
+  lookup), plus **~0.5–1 day per slot family** for in-bundle slot gating. Still not implemented
+  speculatively while §4 condition (a) is unmet.
+- **Fresh verification (Node `24.22.3`):** full suite **29 files / 394 tests passed**; live wire
+  cross-check against the built rc.1 worktree **11/11 passed**; legacy smoke **40/40 passed**;
+  `verify:imports` / `build` / `assert:release` passed and rebuilt `dist/` is byte-identical to the
+  tracked output. Fixture remains `dshVersion: "0.4.0-rc.1"`, **346** methods, pure LF, SHA-256
+  `C81C45ED2060A9E19A277B38C779788FAB12525E042CEBD4D1EB361B44F41A23`.
