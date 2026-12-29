@@ -1,3 +1,12 @@
+## 2026-12-29 — 0.3.36: nested session-ID ownership hardening and ordinary-user `$events/result` replies
+
+- Trigger: user requested “发布版本” after reviewing and merging PR #16 and PR #17. Patch release on `0.3.35`; DSH target remains `0.4.0-rc.1`, with the same wire surface (346 methods), dependencies and `engines`.
+- What shipped:
+  - [PR #16](https://github.com/islibaodong/dsh-login/pull/16): ownership guards recursively inspect protected IDs at every nesting level (for example `args.request.sessionId` and `request.address.sessionId`) and refresh session ownership before denying, so newly created subagent sessions remain usable. `session/create` ignores only the shared workspace ID while continuing to check the other protected IDs. The PR added 4 regression tests.
+  - [PR #17](https://github.com/islibaodong/dsh-login/pull/17): the bridge allows authenticated non-admin users to POST `/api/$events/result` (mapped to `$events.result`) so forwarded approval / `ask_user_question` prompts can be answered. Existing authentication and raw-route checks still run first; other unknown endpoints remain denied. Upstream binds each `clientId` to the calling peer and checks pending deliveries, while the dispatch-seam filter limits visible event IDs to the user. The PR added 1 regression test.
+- Verification (Node `v24.22.3`): `npm test` → **29 files / 399 tests passed**; legacy smoke → **40/40 passed**; `verify:imports`, `build` and `assert:release` OK; rebuilt `dist/` byte-identical to the committed tree (`git diff --exit-code -- dist/` exit 0).
+- Files changed: `package.json` / `package-lock.json` (version `0.3.36`), `README.md` / `README.zh.md` (current release, compatibility table, install/upgrade examples and release summary), `docs/adapt-dsh-0.4.0-rc.1.md` (patch-release note without changing the upstream watch record), and this changelog. No source or `dist/` change in the release commit.
+
 ## 2026-12-29 — Watch: no new DSH release after `0.4.0-rc.1`; `0.3.35` stays current, no code change or npm publish
 
 - Trigger: scheduled watch `0 12 * * *` Asia/Shanghai (2026-12-29 12:00 CST; standing task: check DSH releases, adapt dsh-login if new, detect native multi-user + evaluate whole-UI role gating, record findings, update README/commit/push when warranted). Ran on Node `v24.22.3` (`D:\NVM\nvm\v24.22.3` prepended to PATH; default `node` is older). Approval mode: never ask.
