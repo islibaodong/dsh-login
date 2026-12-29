@@ -103,6 +103,15 @@ describe('wrapRemoteGateway (option A isolation glue)', () => {
     expect(g.calls).toHaveLength(3)
   })
 
+  it('checks ids nested in args.request', async () => {
+    const g = fakeGateway()
+    const wrapped = wrapRemoteGateway(g, () => alice, id => owned.has(id))
+    await expect(wrapped.invoke({ namespace: 'session', method: 'prompt', args: { request: { sessionId: 's-1' } } }))
+      .resolves.toEqual({ invoked: 'session.prompt' })
+    await expect(wrapped.invoke({ namespace: 'session', method: 'prompt', args: { request: { sessionId: 's-foreign' } } }))
+      .rejects.toThrow(/forbidden/)
+  })
+
   it('denies the native plugin manager (0.1.6-alpha.2) for an ordinary user but passes admins', async () => {
     const g = fakeGateway()
     const wrapped = wrapRemoteGateway(g, () => alice, id => owned.has(id))

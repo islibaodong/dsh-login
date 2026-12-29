@@ -2662,6 +2662,10 @@ function collectIds(value) {
   }
   return [];
 }
+function guardedIds(args) {
+  if (typeof args !== "object" || args === null) return [];
+  return Object.entries(args).flatMap(([key, value]) => GUARDED_ID_FIELDS.includes(key) ? collectIds(value) : guardedIds(value));
+}
 function forbidden(namespace, method) {
   return Object.assign(new Error(`dsh-login: forbidden: ${namespace}.${method}`), { code: "forbidden" });
 }
@@ -2673,12 +2677,7 @@ function wrapRemoteGateway(gateway, resolveUser, owns = () => false) {
   };
   const ownershipGuarded = (user, request) => {
     if (user.isAdmin) return true;
-    for (const field of GUARDED_ID_FIELDS) {
-      for (const id of collectIds(request.args[field])) {
-        if (id !== "" && !owns(id)) return false;
-      }
-    }
-    return true;
+    return guardedIds(request.args).every((id) => owns(id));
   };
   const refuse = (user, request) => user === void 0 || !allowed(user, request.namespace, request.method) || !ownershipGuarded(user, request);
   return {
@@ -2984,8 +2983,8 @@ function shadowRpc(target, deps, warn) {
   const original = target.dispatchRpc;
   const hadOwn = Object.prototype.hasOwnProperty.call(target, "dispatchRpc");
   const warnedUnknown = /* @__PURE__ */ new Set();
-  const shadow = function dispatchRpc(...args) {
-    if (dispatchVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === "deny") return deniedRpc();
+  const shadow = async function dispatchRpc(...args) {
+    if (await refreshedVerdict(args[0], args[1], args[3], deps, warnedUnknown, warn) === "deny") return deniedRpc();
     return original.apply(this, args);
   };
   return replaceMethod(target, "dispatchRpc", original, shadow, hadOwn, warn);
@@ -2996,7 +2995,7 @@ function shadowStream(target, deps, warn) {
   const warnedUnknown = /* @__PURE__ */ new Set();
   const shadow = async function openWireStream(...args) {
     const endpoint = args[0];
-    if (dispatchVerdict(endpoint, args[1], args[3], deps, warnedUnknown, warn) === "deny") {
+    if (await refreshedVerdict(endpoint, args[1], args[3], deps, warnedUnknown, warn) === "deny") {
       throw deniedStreamError(typeof endpoint === "string" ? endpoint : "stream");
     }
     const result = await original.apply(this, args);
@@ -3054,6 +3053,13 @@ function shadowStream(target, deps, warn) {
   };
   return replaceMethod(target, "openWireStream", original, shadow, hadOwn, warn);
 }
+async function refreshedVerdict(...args) {
+  const verdict = dispatchVerdict(...args);
+  const user = peerUser(args[2]);
+  if (verdict === "pass" || user === void 0) return verdict;
+  await probeOwnedSessionIds(user.username, args[3].ownership, args[3].sessionSource());
+  return dispatchVerdict(...args);
+}
 function dispatchVerdict(endpoint, payload, peer, deps, warnedUnknown, warn) {
   const user = peerUser(peer);
   if (user === void 0) return "pass";
@@ -3071,7 +3077,11 @@ function dispatchVerdict(endpoint, payload, peer, deps, warnedUnknown, warn) {
     }
     return "deny";
   }
-  const args = readDispatchArgs(payload);
+  let args = readDispatchArgs(payload);
+  if (endpoint === "session/create") {
+    const { request } = args ?? {};
+    args = { ...args, request: { ...request, workspaceId: void 0 } };
+  }
   for (const id of guardedIds(args)) {
     if (deps.ownership.lookup(id) !== user.username) return "deny";
   }
@@ -3080,15 +3090,6 @@ function dispatchVerdict(endpoint, payload, peer, deps, warnedUnknown, warn) {
 function readDispatchArgs(payload) {
   if (typeof payload !== "object" || payload === null) return void 0;
   return payload.args;
-}
-function guardedIds(args) {
-  if (typeof args !== "object" || args === null) return [];
-  const ids = [];
-  for (const [key, value] of Object.entries(args)) {
-    if (!GUARDED_ID_FIELDS.includes(key)) continue;
-    for (const id of collectIds(value)) ids.push(id);
-  }
-  return ids;
 }
 function wrapFilteredStreamSource(label, source, peer, deps, warn, makeFilter) {
   const user = peerUser(peer);
