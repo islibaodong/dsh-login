@@ -76,12 +76,29 @@ describe('wire surface classification', () => {
     expect(HOST_INTERNAL_METHODS.size).toBe(1)
   })
 
-  it('pins the 0.4.0-rc.1 session.search → session.searchStream rename', () => {
-    expect(WIRE_SURFACE_DSH_VERSION).toBe('0.4.0-rc.1')
+  it('keeps the 0.4.0-rc.1 session.search → session.searchStream rename', () => {
     expect(isUserAllowed('session.searchStream')).toBe(true)
     expect(classifyWireMethod('session.searchStream')).toBe('user')
     expect(isKnownWireMethod('session.search')).toBe(false)
     expect(classifyWireMethod('session.search')).toBe('unknown')
+  })
+
+  it('pins the 0.4.1-alpha.1 accountNotifications namespace and admits the legacy names as admin-only', () => {
+    expect(WIRE_SURFACE_DSH_VERSION).toBe('0.4.1-alpha.1')
+    const operations = ['getNotificationContent', 'getNotifications', 'reportNotificationEvent']
+    for (const operation of operations) {
+      const current = `accountNotifications.${operation}`
+      const legacy = `account.${operation}`
+      expect(WIRE_SURFACE.has(current), `${current} is in the alpha.1 snapshot`).toBe(true)
+      expect(classifyWireMethod(current), `${current} stays admin-only`).toBe('admin')
+      expect(isUserAllowed(current), `${current} must not reach ordinary users`).toBe(false)
+      // rc.1 and rc.2 are still inside engines.dsh; their wire names must
+      // remain known and admin-only even though they left the newest snapshot.
+      expect(WIRE_SURFACE.has(legacy), `${legacy} is a compatibility alias only`).toBe(false)
+      expect(isKnownWireMethod(legacy), `${legacy} is valid on supported rc hosts`).toBe(true)
+      expect(classifyWireMethod(legacy), `${legacy} stays admin-only`).toBe('admin')
+      expect(isUserAllowed(legacy), `${legacy} must not reach ordinary users`).toBe(false)
+    }
   })
 
   it('cross-checks the live registry when a DSH checkout is reachable', () => {

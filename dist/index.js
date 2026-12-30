@@ -1590,7 +1590,15 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.4.0-rc.1";
+var WIRE_SURFACE_DSH_VERSION = "0.4.1-alpha.1";
+var LEGACY_WIRE_ALIASES = /* @__PURE__ */ new Map([
+  ["account.getNotificationContent", "accountNotifications.getNotificationContent"],
+  ["account.getNotifications", "accountNotifications.getNotifications"],
+  ["account.reportNotificationEvent", "accountNotifications.reportNotificationEvent"]
+]);
+function canonicalWireMethod(method) {
+  return LEGACY_WIRE_ALIASES.get(method) ?? method;
+}
 var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── session: the conversation surface ─────────────────────────────────────
   // `page` replaced the old `session.history`; `selectModel` is the per-Session
@@ -1916,16 +1924,18 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
 var ADMIN_ONLY_METHODS = /* @__PURE__ */ new Set([
   "account.cancelSignIn",
   "account.getBalance",
-  "account.getNotificationContent",
-  "account.getNotifications",
   "account.getProfile",
   "account.getState",
   "account.hasRunningAccountTasks",
-  "account.reportNotificationEvent",
   "account.signOut",
   "account.startSignIn",
   "account.watch",
   "account.watchExpiry",
+  // 0.4.1-alpha.1 moved this trio out of `account`; DeepSeek Platform account
+  // notification data remains operator-side (same classification as before).
+  "accountNotifications.getNotificationContent",
+  "accountNotifications.getNotifications",
+  "accountNotifications.reportNotificationEvent",
   "agentPresets.composed",
   "agentPresets.label",
   "agentPresets.list",
@@ -2235,13 +2245,14 @@ var WIRE_SURFACE = /* @__PURE__ */ new Set([
   ...HOST_INTERNAL_METHODS
 ]);
 function classifyWireMethod(method) {
-  if (USER_ALLOWED.has(method)) return "user";
-  if (ADMIN_ONLY_METHODS.has(method)) return "admin";
-  if (HOST_INTERNAL_METHODS.has(method)) return "host-internal";
+  const canonical = canonicalWireMethod(method);
+  if (USER_ALLOWED.has(canonical)) return "user";
+  if (ADMIN_ONLY_METHODS.has(canonical)) return "admin";
+  if (HOST_INTERNAL_METHODS.has(canonical)) return "host-internal";
   return "unknown";
 }
 function isKnownWireMethod(method) {
-  return WIRE_SURFACE.has(method);
+  return WIRE_SURFACE.has(canonicalWireMethod(method));
 }
 
 // src/policy/capabilities.ts

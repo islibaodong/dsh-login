@@ -36,10 +36,10 @@ describe('release surface (package manifest, patch, release gate)', () => {
     expect(pkg.devDependencies?.['@deepseek-ai/schemastery']).toBeDefined()
   })
 
-  it('declares engines.dsh scoped to DSH >= 0.4.0-rc.1 on the 0.4 line (alpha line and next major excluded)', () => {
+  it('declares engines.dsh scoped to the tested 0.4 line (0.4.0-rc.1 through 0.4.1-alpha.1; older alpha and next major excluded)', () => {
     const range = pkg.engines?.dsh
     expect(typeof range).toBe('string')
-    for (const ok of ['0.4.0-rc.1', '0.4.0-rc.2', '0.4.0']) {
+    for (const ok of ['0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1']) {
       expect(semver.satisfies(ok, range!, { includePrerelease: true }), `${ok} should satisfy ${range}`).toBe(true)
     }
     for (const bad of ['0.3.0-rc.4', '0.3.0-rc.5', '0.3.1', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.5.0-0', '0.5.0-alpha.1', '1.0.0']) {

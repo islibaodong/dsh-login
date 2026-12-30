@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-29 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-30 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -1035,3 +1035,34 @@ Trigger: scheduled watch `0 12 * * *` Asia/Shanghai (2026-12-29). Full evidence 
   `verify:imports` / `build` / `assert:release` passed and rebuilt `dist/` is byte-identical to the
   tracked output. Fixture remains `dshVersion: "0.4.0-rc.1"`, **346** methods, pure LF, SHA-256
   `C81C45ED2060A9E19A277B38C779788FAB12525E042CEBD4D1EB361B44F41A23`.
+
+### 2026-12-30 — DSH `0.4.1-alpha.1` re-verification (dsh-login `0.3.37`)
+
+Trigger: scheduled watch `0 12 * * *` Asia/Shanghai, 2026-12-30. Upstream's new release is
+prerelease `dsh-v0.4.1-alpha.1` (commit `c66d095128`); npm tags are `alpha=0.4.1-alpha.1`,
+`latest=next=0.4.0-rc.2`, `stage=0.0.0-stage.1`.
+
+- **Verdict unchanged — no native local multi-user accounts or human role model.** The base
+  `PrincipalMap` still declares only `owner` (`packages/typert/protocol/src/types.ts:455-458`);
+  the only shipped production augmentation is LiveShare's experimental `share-viewer`
+  (`packages/experimental/liveshare/src/host/viewer-principal.ts:17-25`), scoped to a share and
+  actor, not a local human role. `remoteAccess.registerPolicy` excludes `owner`
+  (`packages/api/remote-access/src/index.ts:153`), owner short-circuits the baseline (`:202`, `:255`),
+  and exact `/api` Fetch routes still return 403 to non-owner peers
+  (`packages/client/connection/src/rpc-host.ts:157`). `RemoteAccessRole` remains a
+  global/session/workspace resource-action vocabulary. Source search still finds only the NSIS
+  `initMultiUser` macro and the non-owner remote-access “role-based” description.
+- **No new local-user/role endpoint.** The alpha's account-notification change only renames the
+  process-wide Platform account notification trio to `accountNotifications.*`; all three remain
+  admin-only. dsh-login 0.3.37 aliases the old `account.*` spellings for rc.x hosts without
+  admitting them to ordinary users.
+- **Whole-UI role gating:** arbitrary named roles remain feasible in-plugin at per-bundle
+  granularity (one shared `rolePolicy` across page/UI filtering, bridge raw + wire gates,
+  dispatch/stream checks, capabilities and a role editor), estimated **~2–3 dev-days**, plus
+  **~0.5–1 day per slot family** for finer in-bundle hiding. This remains an assessment; the
+  shipped gate stays binary admin/ordinary while §4 condition (a) is unmet.
+- **Verification (Node 24.22.3):** full suite **29 files / 400 tests passed** including the
+  alpha.1 live-registry cross-check; legacy smoke **40/40**; `verify:imports` / `build` /
+  `assert:release` passed; rebuilt `dist/` clean. Snapshot is alpha.1, 346 methods
+  (**159 / 186 / 1**), with only the notification trio renamed. Details in
+  [`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md).

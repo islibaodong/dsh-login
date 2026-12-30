@@ -149,6 +149,14 @@
  * (`filterSessionSearchFrames`). Method count is unchanged:
  * **159 user / 186 admin / 1 host-internal** = 346.
  *
+ * 0.4.1-alpha.1: the DeepSeek account notification trio moves from the
+ * `account` namespace to `accountNotifications` (same three operations,
+ * arguments and results). All three stay admin-only. The `account.*` spellings
+ * are still served by the `0.4.0-rc.1` / `0.4.0-rc.2` line, which the plugin
+ * engine range continues to admit, so the classifier maps that legacy trio to
+ * its `accountNotifications.*` equivalent below. WIRE_SURFACE itself remains
+ * the exact 346-method snapshot of the newest pinned release.
+ *
  * `USER_ALLOWED ∪ ADMIN_ONLY_METHODS ∪ HOST_INTERNAL_METHODS` must equal the
  * registry exactly. tests/wire-surface.spec.ts enforces that against the
  * vendored snapshot (tests/fixtures/wire-surface.json) and, when a harness
@@ -159,7 +167,25 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.4.0-rc.1'
+export const WIRE_SURFACE_DSH_VERSION = '0.4.1-alpha.1'
+
+/**
+ * Names that the previous wire generation (`0.4.0-rc.1` / `0.4.0-rc.2`)
+ * served, mapped to their current spelling in `ADMIN_ONLY_METHODS`. This is a
+ * narrow compatibility alias, not part of the exact newest-generation
+ * snapshot: those legacy methods still exist on hosts admitted by our
+ * `engines.dsh`, and must classify as known admin methods there.
+ */
+const LEGACY_WIRE_ALIASES: ReadonlyMap<string, string> = new Map([
+  ['account.getNotificationContent', 'accountNotifications.getNotificationContent'],
+  ['account.getNotifications', 'accountNotifications.getNotifications'],
+  ['account.reportNotificationEvent', 'accountNotifications.reportNotificationEvent'],
+])
+
+/** Resolve a wire spelling from either the current or the rc.2 generation. */
+function canonicalWireMethod(method: string): string {
+  return LEGACY_WIRE_ALIASES.get(method) ?? method
+}
 
 /**
  * The user-facing wire surface: every method an ordinary (non-admin) user may
@@ -460,10 +486,12 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
  *                             (0.3.0-alpha.1).
  */
 export const ADMIN_ONLY_METHODS: ReadonlySet<string> = new Set([
-  'account.cancelSignIn', 'account.getBalance', 'account.getNotificationContent',
-  'account.getNotifications', 'account.getProfile', 'account.getState',
-  'account.hasRunningAccountTasks', 'account.reportNotificationEvent',
-  'account.signOut', 'account.startSignIn', 'account.watch', 'account.watchExpiry',
+  'account.cancelSignIn', 'account.getBalance', 'account.getProfile', 'account.getState',
+  'account.hasRunningAccountTasks', 'account.signOut', 'account.startSignIn', 'account.watch', 'account.watchExpiry',
+  // 0.4.1-alpha.1 moved this trio out of `account`; DeepSeek Platform account
+  // notification data remains operator-side (same classification as before).
+  'accountNotifications.getNotificationContent', 'accountNotifications.getNotifications',
+  'accountNotifications.reportNotificationEvent',
   'agentPresets.composed', 'agentPresets.label', 'agentPresets.list', 'agentPresets.read', 'agentPresets.select',
   // ── workspace.updateEnvironment: rewrite a Workspace's raw host folders ────
   // 0.4.0-alpha.1. Addressed by `environmentId`, which the ownership index
@@ -699,9 +727,10 @@ export type WireMethodClass = 'user' | 'admin' | 'host-internal' | 'unknown'
 
 /** Classify one wire method against the buckets in this module. */
 export function classifyWireMethod(method: string): WireMethodClass {
-  if (USER_ALLOWED.has(method)) return 'user'
-  if (ADMIN_ONLY_METHODS.has(method)) return 'admin'
-  if (HOST_INTERNAL_METHODS.has(method)) return 'host-internal'
+  const canonical = canonicalWireMethod(method)
+  if (USER_ALLOWED.has(canonical)) return 'user'
+  if (ADMIN_ONLY_METHODS.has(canonical)) return 'admin'
+  if (HOST_INTERNAL_METHODS.has(canonical)) return 'host-internal'
   return 'unknown'
 }
 
@@ -712,10 +741,10 @@ export function classifyWireMethod(method: string): WireMethodClass {
  * #4 hit — so the bridge wall reports those for diagnosis.
  */
 export function isKnownWireMethod(method: string): boolean {
-  return WIRE_SURFACE.has(method)
+  return WIRE_SURFACE.has(canonicalWireMethod(method))
 }
 
 /** May an ordinary (non-admin) user call this wire method? */
 export function isUserAllowed(method: string): boolean {
-  return USER_ALLOWED.has(method)
+  return USER_ALLOWED.has(canonicalWireMethod(method))
 }
