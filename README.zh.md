@@ -27,21 +27,23 @@ DSH 的 Web GUI 本身**没有登录**——它按“单用户、localhost”设
 ---
 ## 当前状态
 
-**当前版本：`@islibaodong/dsh-login@0.3.37`** —— DSH **`0.4.1-alpha.1`** 兼容版本（宿主门禁仍为 `engines.dsh: >=0.4.0-rc.1 <0.5.0-0`，Node 范围不变）。构建/测试依赖更新到 DSH `0.4.1-alpha.1` / Cordis `4.3.1-alpha.1`；新的 wire 快照仍是 **346** 个方法（**159 user / 186 admin / 1 host-internal**），仅账号通知三件套改名为 `accountNotifications.*`。这三项仍然仅限管理员，并通过一个窄兼容别名保留 `0.4.0-rc.1` / `0.4.0-rc.2` 的旧拼写，使其在 `engines.dsh` 范围内保持已知且仅限管理员。无需修改运行时 seam。全量测试 **29 文件 / 400 用例**本地全绿（含针对已构建 alpha.1 checkout 的实时注册表交叉检查），旧冒烟 **40/40**，`verify:imports` / `build` / `assert:release` 全过（2026-12-30）。DSH 仍**没有原生本地多用户账号或角色**；整 UI 角色门评估不变。取代 `0.3.36`；DSH `0.4.0-alpha.x` 请锁定 `0.3.34`，更旧 DSH 请锁定 `0.3.32`。见 [0.3.37 适配说明](docs/adapt-dsh-0.4.1-alpha.1.md)。
+**当前仓库版本：`@islibaodong/dsh-login@0.3.37`** —— DSH **`0.4.1-alpha.1`** 兼容版本（宿主门禁仍为 `engines.dsh: >=0.4.0-rc.1 <0.5.0-0`，Node 范围不变）。构建/测试依赖更新到 DSH `0.4.1-alpha.1` / Cordis `4.3.1-alpha.1`；新的 wire 快照仍是 **346** 个方法（**159 user / 186 admin / 1 host-internal**），仅账号通知三件套改名为 `accountNotifications.*`。这三项仍然仅限管理员，并通过一个窄兼容别名保留 `0.4.0-rc.1` / `0.4.0-rc.2` 的旧拼写，使其在 `engines.dsh` 范围内保持已知且仅限管理员。无需修改运行时 seam。全量测试 **29 文件 / 400 用例**本地全绿（含针对已构建 alpha.1 checkout 的实时注册表交叉检查），旧冒烟 **40/40**，`verify:imports` / `build` / `assert:release` 全过（2026-12-30）。DSH 仍**没有原生本地多用户账号或角色**；整 UI 角色门评估不变。取代 `0.3.36`；DSH `0.4.0-alpha.x` 请锁定 `0.3.34`，更旧 DSH 请锁定 `0.3.32`。源码标签已推送，但 **npm 发布仍待完成**——见下方说明。见 [0.3.37 适配说明](docs/adapt-dsh-0.4.1-alpha.1.md)。
+
+> **npm 发布状态（2026-12-30）：受阻。** 官方 npm registry 仍显示 `latest = 0.3.35`，尚无 `0.3.36` 或 `0.3.37`。推送提交 `f6a0839`、标签 `v0.3.37` 且 CI run `52677298550` 通过后，使用已配置的 `NPM_ACCESS_TOKENS` 发布仍被拒绝（`npm whoami` → HTTP 401；`npm publish` 的 PUT → E404）。请先更换 npm 凭据再重试；下面的安装命令描述的是计划发布的版本，并不表示 `0.3.37` 当前可从 npm 安装。
 
 ### 版本兼容、安装与升级
 
 | dsh-login 版本 | 目标 DSH（`engines.dsh` / peer 门禁） | Node 要求 | 运行姿态 |
 |---|---|---|---|
-| **0.3.37**（当前） | `>=0.4.0-rc.1 <0.5.0-0`（构建/测试重定到 `0.4.1-alpha.1`；`0.4.0-rc.1` / `rc.2` 靠旧 wire 别名继续可用） | `^24.22.3 \|\| >=26.13.1` | 适配 DSH `0.4.1-alpha.1`：更新依赖、刷新 346 方法快照、`accountNotifications.*` 管理员三件套与旧 `account.*` 别名。原生运行姿态和 enforcement seams 均未改变 |
+| **0.3.37**（当前源码标签；npm 发布待完成） | `>=0.4.0-rc.1 <0.5.0-0`（构建/测试重定到 `0.4.1-alpha.1`；`0.4.0-rc.1` / `rc.2` 靠旧 wire 别名继续可用） | `^24.22.3 \|\| >=26.13.1` | 适配 DSH `0.4.1-alpha.1`：更新依赖、刷新 346 方法快照、`accountNotifications.*` 管理员三件套与旧 `account.*` 别名。原生运行姿态和 enforcement seams 均未改变 |
 | **0.3.36**（安全基线） | `>=0.4.0-rc.1 <0.5.0-0` | `^24.22.3 \|\| >=26.13.1` | 递归校验嵌套 ID 归属、保留共享工作区会话创建、普通用户可回复转发的 `$events` 提问/审批。与 0.3.35 相同的原生运行姿态 |
-| **0.3.35**（`0.4.0-rc.1` 兼容基线） | `>=0.4.0-rc.1 <0.5.0-0`（实测 `0.4.0-rc.1`） | `^24.22.3 \|\| >=26.13.1` | 原生 `web-runtime` / `frontend-static` / `connection` 保持启用并持有 fallback 席位；卸载或跳过 dsh-login 后原生 `dsh web` 完整可用。Cordis 4.3 冒号服务键、`session.searchStream` 与多流隔离、raw 路由及 `/open-in-app/open` 加固。在 `0.4.0-alpha.1` 上会被门禁干净跳过 |
+| **0.3.35**（`0.4.0-rc.1` 兼容基线；当前 npm `latest`） | `>=0.4.0-rc.1 <0.5.0-0`（实测 `0.4.0-rc.1`） | `^24.22.3 \|\| >=26.13.1` | 原生 `web-runtime` / `frontend-static` / `connection` 保持启用并持有 fallback 席位；卸载或跳过 dsh-login 后原生 `dsh web` 完整可用。Cordis 4.3 冒号服务键、`session.searchStream` 与多流隔离、raw 路由及 `/open-in-app/open` 加固。在 `0.4.0-alpha.1` 上会被门禁干净跳过 |
 | **0.3.34**（DSH `0.4.0-alpha.x` 请锁定此版） | `>=0.4.0-alpha.1 <0.5.0-0`（实测 `0.4.0-alpha.1`；数值范围虽含 rc.1，但 `0.3.34` **未**适配 rc.1，仅限 `<0.4.0-rc.1` 使用） | `^24.22.3 \|\| >=26.13.1` | 原生 `web-runtime` / `frontend-static` / `connection` 全部保持启用。用于 DSH `0.4.0-alpha.1`（在该宿主上 `0.3.35` 会被 `engines.dsh` 跳过）。`dist/` 构建可复现 |
 | **0.3.32**（旧宿主请锁定此版） | 无 `engines.dsh` 字段；peer 范围覆盖 `0.1.5` … `0.4.0-alpha.1`。仅用于 DSH **`<0.4.0-alpha.1`**（`0.3.0-rc.x` 及更早受支持版本） | `^22.19.0 \|\| >=24.0.0` | 旧架构：在补丁中禁用 `web-runtime` 并通过 `registerFallback()` 抢占 fallback 席位。请勿给 `<0.4.0-rc.1` 旧宿主安装 `0.3.35`——它的 `engines.dsh` 门禁会让 DSH 自动跳过 |
 
 - **DSH `0.4.1-alpha.1`、`0.4.0-rc.2` 或 `0.4.0-rc.1`（任何 `>=0.4.0-rc.1 <0.5.0-0` 宿主）：** 先把 Node 切到 **24.22.3+**（若默认 Node 较旧，先通过 nvm/fnm 等切换后再启动 DSH），再安装：
   ```bash
-  dsh plugin --profile web add @islibaodong/dsh-login          # 最新版（0.3.37+）
+  dsh plugin --profile web add @islibaodong/dsh-login          # 发布后可用；目前 @latest 仍是 0.3.35
   # 或显式锁定：
   dsh plugin --profile web add @islibaodong/dsh-login@0.3.37
   ```

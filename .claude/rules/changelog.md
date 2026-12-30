@@ -6,6 +6,8 @@
 - Verification (Node 24.22.3): `npm test` **29 files / 400 tests passed** (live-registry cross-check against built alpha.1 worktree); legacy smoke **40/40**; `verify:imports` / `build` / `assert:release` OK; rebuilt tracked `dist/`.
 - Docs: README/README.zh current status, compatibility row, install/upgrade, release note and multi-user watch; new `docs/adapt-dsh-0.4.1-alpha.1.md`; RBAC log; this changelog.
 - Pre-publish npm check: `versions` ended at `0.3.35`, `latest=0.3.35`, and `0.3.36` had no publish time — the Git-only 0.3.36 release was never published. Publishing 0.3.37 therefore also delivers the 0.3.36 security fixes.
+- Release push: source commit `f6a0839` and tag `v0.3.37` were pushed; GitHub Actions CI run `52677298550` passed both Node 24 jobs.
+- npm publish attempt (2026-12-30): **blocked**, not published. `npm publish --access public` rebuilt/validated and packed the release, then failed with E404 on `PUT https://registry.npmjs.org/@islibaodong%2fdsh-login`; `npm whoami --registry=https://registry.npmjs.org/` failed with HTTP 401 using the configured `NPM_ACCESS_TOKENS`. The official packument still reports `latest=0.3.35` and neither `0.3.36` nor `0.3.37`. Corrected the docs after this failed attempt so README/README.zh distinguish the pushed source tag from npm availability, record the blocked publication honestly, and do not suggest that 0.3.37 is currently installable from npm. Refresh the npm credential before retrying; no secret was committed.
 
 ## 2026-12-29 — 0.3.36: nested session-ID ownership hardening and ordinary-user `$events/result` replies
 
