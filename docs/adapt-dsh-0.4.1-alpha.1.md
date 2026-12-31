@@ -1,6 +1,6 @@
 # dsh-login 0.3.37 — DSH 0.4.1-alpha.1 compatibility
 
-Checked on **2026-12-30** (Asia/Shanghai). Release: `dsh-login@0.3.37`.
+Checked on **2026-12-30**, rechecked **2026-12-31** (Asia/Shanghai). Release: `dsh-login@0.3.37`.
 
 ## 1. What changed upstream
 
@@ -59,4 +59,11 @@ Run with Node 24.22.3 (`D:\NVM\nvm\v24.22.3` on PATH), in `E:\code\dsh-login`:
 
 The upgrade instructions and multi-user watch in both READMEs are updated. The source release is pushed as commit `f6a083958666805983d8b264eaa58b4a8586abc3`, tag `v0.3.37`, and CI run [`52677298550`](https://github.com/islibaodong/dsh-login/actions/runs/52677298550) passed both Node 24 jobs. The intended install command after publication is `dsh plugin --profile web add @islibaodong/dsh-login@0.3.37`; on a host outside the `engines.dsh` floor, DSH will skip it as designed.
 
-**Publication status (2026-12-30): blocked.** Before and after the push, the public npm package still had `latest=0.3.35`, with neither `0.3.36` nor `0.3.37` published. The publish attempt prepared the tarball successfully, but the official registry rejected the configured `NPM_ACCESS_TOKENS`: `npm whoami` returned HTTP 401 and `npm publish` returned HTTP 404 on its PUT for `@islibaodong/dsh-login@0.3.37`. Hence `0.3.37` is present in Git (tag and green CI) but is **not installable from npm yet**. Refresh the npm credential and retry after the credential is accepted. Once published, `0.3.37` also delivers the `0.3.36` ownership/`$events` repairs and becomes the single npm upgrade target.
+**Publication status (2026-12-30, superseded — kept as history): blocked.** Before and after the push, the public npm package still had `latest=0.3.35`, with neither `0.3.36` nor `0.3.37` published. The publish attempt prepared the tarball successfully, but the official registry rejected the configured `NPM_ACCESS_TOKENS`: `npm whoami` returned HTTP 401 and `npm publish` returned HTTP 404 on its PUT for `@islibaodong/dsh-login@0.3.37`. Hence `0.3.37` is present in Git (tag and green CI) but is **not installable from npm yet**. Refresh the npm credential and retry after the credential is accepted. Once published, `0.3.37` also delivers the `0.3.36` ownership/`$events` repairs and becomes the single npm upgrade target.
+
+## 5. 2026-12-31 scheduled recheck
+
+- **Upstream:** Rechecked upstream Git refs/releases and official npm packages at the scheduled run. No DSH release newer than `0.4.1-alpha.1` was found; the local `E:\code\deepseek-harness` checkout resolves to `7463577536fbf1a2fb484a0637d41454651ac917`. Wire surface, compatible seams, engines, and `dsh-login@0.3.37` are unchanged. No source or `dist/` change was needed.
+- **Repeated validation (Node 24.22.3):** `npm test` passed **29 files / 400 tests**; legacy smoke passed **40/40**; `verify:imports`, `build`, and `assert:release` passed. Tracked `dist/` stayed unchanged.
+- **RBAC:** The section 3 verdict is unchanged. DSH still has no native local multi-user account store or human-role model. dsh-login remains binary admin/ordinary user with its shared policy seams; named roles and a role editor are feasible (estimated 2–3 dev-days) but were not added for this check.
+- **npm release:** The configured credential now works for the account (`npm whoami` → `islibaodong`) but is stage-only. Direct `npm publish` returned `E403 E_STAGE_REQUIRED`. The same watch had already staged `0.3.37` as public/`latest`: stage `20abde1d-3321-4f63-972c-8e28fa8b0593`, created `2026-12-31T04:00:26.267Z`, SHA-1 `f3b8f0daeb442ace7049f8bc918777b1b5c4278f`. Downloading and comparing the tarball matched all **42 files** byte-for-byte with the source tree. Approval with this token returned `E404`; the external registry still shows `latest=0.3.35` and the stage remains queued. Approval requires a maintainer with account 2FA at npm's Staged Packages page or an interactive `npm stage approve`; do not restage (`E409`). The stage is **not published** yet. Its immutable tarball predates this documentation correction and still carries the older blocked note; this repository's documentation is authoritative.

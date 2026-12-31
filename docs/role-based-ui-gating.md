@@ -1066,3 +1066,26 @@ prerelease `dsh-v0.4.1-alpha.1` (commit `c66d095128`); npm tags are `alpha=0.4.1
   `assert:release` passed; rebuilt `dist/` clean. Snapshot is alpha.1, 346 methods
   (**159 / 186 / 1**), with only the notification trio renamed. Details in
   [`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md).
+
+### 2026-12-31 — scheduled recheck (dsh-login `0.3.37`; no upstream release movement)
+
+Trigger: scheduled watch `0 12 * * *` Asia/Shanghai, 2026-12-31. Upstream Git refs/releases and
+official npm packages were rechecked: no DSH release newer than `0.4.1-alpha.1` exists, and the
+local `E:\code\deepseek-harness` checkout resolves to
+`7463577536fbf1a2fb484a0637d41454651ac917`. There is no new release whose source evidence
+would supersede the 2026-12-30 assessment below.
+
+- **No native local multi-user account store or human-role model.** The released alpha.1 evidence
+  in the 2026-12-30 entry still applies: `owner` is the sole base `PrincipalMap` principal;
+  LiveShare's `share-viewer` is an experimental sharing principal, not a local user role; and
+  `RemoteAccessRole` is a resource-action vocabulary. No local account/role assignment API or
+  endpoint shipped. The notification rename is still process-wide Platform-account plumbing.
+- **Whole-UI RBAC assessment unchanged.** The shipped gate remains binary admin/ordinary over a
+  shared policy boundary (page/boot filtering, bridge and dispatch checks, raw routes, and
+  capabilities). Arbitrary named roles and a role editor remain feasible purely in dsh-login at
+  per-bundle granularity, estimated **~2–3 developer-days**, plus **~0.5–1 day per slot family**
+  for finer in-bundle hiding. No speculative implementation was added in this watch.
+- **Validation on Node 24.22.3:** **29 files / 400 tests**, legacy smoke **40/40**,
+  `verify:imports`, `build`, and `assert:release` all passed; tracked `dist/` stayed unchanged.
+  This recheck made no source or version change. The npm publication state is tracked separately
+  in [`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md) §5.

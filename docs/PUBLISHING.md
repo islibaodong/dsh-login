@@ -111,7 +111,42 @@ gh pr create --repo awesome-dsh-plugin/awesome-dsh-plugin --base main \
    （`npm run build` 生成，`prepack` 会跑 `npm run build && npm run assert:release`），因此从
    npm 安装插件时**不需要 allowBuilds 构建授权**。
 
-### 发布命令
+### 当前发布通道：staged publishing（2026-12-31 实测，npm 11.19.1）
+
+本仓库长期配置的 `NPM_ACCESS_TOKENS` 是 **stage-only** granular token。它可以提交待发布版本，
+但**不能直接发布，也不能代替维护者完成 2FA 批准**。不要打印 token、提交 `.env` 或临时 npmrc；
+认证配置只放在仓库外的临时文件，并在 `finally` 中删除。
+
+1. 用 Node 24.22.3 先完成本地验证与 `git diff --exit-code -- dist/`；推送源码和 tag，等待
+   GitHub Actions 全绿。必须先过 CI，再提交发布（见下方第 6 条）。
+2. 用临时 npmrc 认证并确认账号：
+   `npm whoami --registry=https://registry.npmjs.org`。
+3. 先查同版本是否已在队列：
+   `npm stage list @islibaodong/dsh-login --json --registry=https://registry.npmjs.org/`。
+   已有同版本 stage 时不要重复提交（会返回 `E409`），继续核对包并送审即可。
+4. 尚未暂存时提交：
+   `npm stage publish --access public --tag latest --registry=https://registry.npmjs.org/`。
+   `prepack` 会运行构建和 release 校验。记录 stage id，并核对响应中的 `version`、`tag`、
+   `access` 和 `status: staged`。
+5. 核对真正待批准的包：
+   `npm stage view <stage-id> --json --registry=https://registry.npmjs.org/` 与
+   `npm stage download <stage-id> --registry=https://registry.npmjs.org/`；检查打包内容与源码树，
+   比对下载 tarball 的 SHA-1 / integrity。之后审阅的必须是官方队列里的 tarball，而不是本地
+   另行打包的近似产物。
+6. **由有维护权限且能完成账号 2FA 的人批准**：在 npmjs.com → Staged Packages 批准，或在
+   交互终端执行 `npm stage approve <stage-id> --registry=https://registry.npmjs.org/` 并完成
+   npm 的 2FA 提示。仅凭 stage-only token 会得到 `E404`（2026-12-31 实测），stage 保持
+   `staged`。不要绕过 2FA，也不要在批准前声称已经发布。
+7. 批准后按下方坑点 8 轮询**官方** packument 和 tarball（预算 8–10 分钟），确认 `latest`
+   与对应 tarball 均可读后再宣布可从 npm 安装。GitHub Release 仍引用同一 commit / tag 的
+   绿色 CI。
+
+**2026-12-31 当前状态：** `0.3.37` 的官方公开 `latest` stage 为
+`20abde1d-3321-4f63-972c-8e28fa8b0593`，已下载并通过字节/SHA-1 核对，但仍待维护者 2FA 批准；
+官方 `latest` 还是 `0.3.35`。当前记录以 README 和
+[`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md) §5 为准。
+
+### 直接发布（历史流程；当前 stage-only token 会报 `E403 E_STAGE_REQUIRED`）
 
 ```bash
 npm pack --dry-run        # 先看包内容（只看 files 白名单内容，不能出现 node_modules / tests / .env）
@@ -123,7 +158,9 @@ npm publish --access public --registry=https://registry.npmjs.org
 1. **默认 registry 是镜像**：本机 npm 默认指向 npmmirror.com，镜像不能登录/发布。
    一切命令显式加 `--registry=https://registry.npmjs.org`。
 
-2. **2FA / 403 Forbidden**：账号开了 2FA 时，`publish` 报
+2. **2FA / 403 Forbidden（历史 bypass-2FA token 流程）**：本仓库当前长期 token 是 stage-only，
+   应走上面的 staged publishing 并由维护者完成 2FA；不要把本节当成绕过批准的方法。
+   旧的 bypass-2FA granular token 账户开启 2FA 时，直接 `publish` 会报
    `Two-factor authentication or granular access token with bypass 2fa enabled`。
    - `--otp=<6位码>` 只对验证器 App 的 TOTP 有效（注意是 **6 位**，不是 8 位恢复码）
    - 没有验证器 App 时走 **granular access token**：
@@ -160,11 +197,12 @@ npm publish --access public --registry=https://registry.npmjs.org
    ```
    （`cache` 路径按本机实际 npm 缓存目录填写。）
 
-6. **必须先等 CI 绿再 `npm publish`；不要指望事后补救同版本**（2026-12-26 `0.3.33` 教训）：
+6. **必须先等 CI 绿再提交发布；不要指望事后补救同版本**（2026-12-26 `0.3.33` 教训）：
    `0.3.33` 在 CI 结果出来前就执行了 `npm publish`，随后 CI 的 `git diff --exit-code -- dist/`
    失败（见下条）。npm 版本号不可覆盖，只能升 `0.3.34` 修复并 deprecate 旧版。正确顺序固定为：
    `本地全套测试/build/assert:release` → `commit + push master + push tag vX.Y.Z` →
-   `gh run list / gh run watch` 确认 CI 全绿 → `npm publish` → 创建 GitHub Release（引用绿 CI 链接）。
+   `gh run list / gh run watch` 确认 CI 全绿 → `npm stage publish` → 维护者 2FA 批准 →
+   轮询确认官方 registry 可读 → 创建 GitHub Release（引用绿 CI 链接）。
 
 7. **`tsconfig.json` `paths` 会让 esbuild 在本地与 CI 打出不同的 `dist/`**（2026-12-26 实测根因）：
    本仓库 `tsconfig.json` 用 `paths` 把 `@deepseek-ai/*` 指到 `E:/code/deepseek-harness` 仅供类型检查；
@@ -185,9 +223,10 @@ npm publish --access public --registry=https://registry.npmjs.org
      `Cache-Control: no-cache`，不要用 npmmirror 镜像判断）：确认 `dist-tags.latest === '<版本号>'`
      且对应 `dist.tarball` URL HEAD/GET 返回 `200`，再宣布发布完成。不要只盯 `npm view` 单次失败重发。
 
-9. **bypass-2FA token 的弃用公告与 `npm deprecate` 权限**（2026-12-26 实测）：
-   - 用 `bypass 2FA` granular token 直接 `npm publish` 时，npm 会输出弃用提醒（未来强制 staged
-     publishing 时需改走 `npm stage publish` 等流程）；当前对本包直接 `publish` 仍正常成功。
+9. **bypass-2FA token 的弃用公告与 `npm deprecate` 权限**（历史实测；已被 2026-12-31 的 stage-only 实测更新）：
+   - 2026-12-31 当前长期 `NPM_ACCESS_TOKENS` 是 stage-only：直接 `publish` 返回
+     `E403 E_STAGE_REQUIRED`，必须使用上面的 `npm stage publish` 并由维护者批准。
+   - 旧的 `bypass 2FA` granular token 直接 `npm publish` 曾成功，但 npm 会输出弃用提醒。
    - `npm deprecate` 走的是另一条写接口，bypass-2FA token 若未开放该接口权限可能返回 `403`。
      对 supersede 的旧版本（如 `0.3.33`）**尝试一次** deprecate（同样用 `$env:TEMP` 临时 npmrc，
      `finally` 删除）：成功最好；若 403 则如实记录"deprecate 因权限被拒"，**不影响已成功的 `publish`**，
@@ -197,7 +236,7 @@ npm publish --access public --registry=https://registry.npmjs.org
 
 ## 三、发新版本（更新流程）
 
-- **代码更新**：commit + push 即可；npm 用户要发新版本：bump version → publish。
+- **代码更新**：commit + push 即可；npm 用户要发新版本：bump version → 按当前 staged publishing 流程发布。
   GitHub 安装用户跑 `dsh plugin --profile web update` 才会拉新 commit。
 - **换截图**：只改本仓库 `screenshots.json` / `images/`，push 即可，无需市场 PR。
 - **改市场描述/分类**：改自己那条 `data/plugins/<slug>.yml` → 重新生成 README → PR。
