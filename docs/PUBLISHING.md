@@ -135,16 +135,16 @@ gh pr create --repo awesome-dsh-plugin/awesome-dsh-plugin --base main \
    另行打包的近似产物。
 6. **由有维护权限且能完成账号 2FA 的人批准**：在 npmjs.com → Staged Packages 批准，或在
    交互终端执行 `npm stage approve <stage-id> --registry=https://registry.npmjs.org/` 并完成
-   npm 的 2FA 提示。仅凭 stage-only token 会得到 `E404`（2026-12-31 实测），stage 保持
-   `staged`。不要绕过 2FA，也不要在批准前声称已经发布。
+   npm 的 2FA 提示。仅凭 stage-only token 会得到 `E404`（2026-12-31 实测；2027-01-01 重试
+   结果相同），stage 保持 `staged`。不要绕过 2FA，也不要在批准前声称已经发布。
 7. 批准后按下方坑点 8 轮询**官方** packument 和 tarball（预算 8–10 分钟），确认 `latest`
    与对应 tarball 均可读后再宣布可从 npm 安装。GitHub Release 仍引用同一 commit / tag 的
    绿色 CI。
 
-**2026-12-31 当前状态：** `0.3.37` 的官方公开 `latest` stage 为
+**2027-01-01 当前状态：** `0.3.37` 的官方公开 `latest` stage 为
 `20abde1d-3321-4f63-972c-8e28fa8b0593`，已下载并通过字节/SHA-1 核对，但仍待维护者 2FA 批准；
-官方 `latest` 还是 `0.3.35`。当前记录以 README 和
-[`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md) §5 为准。
+官方 `latest` 还是 `0.3.35`。2027-01-01 重试批准仍返回 `E404`，stage 仍为 `staged`。当前记录以
+README 和 [`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md) §6 为准。
 
 ### 直接发布（历史流程；当前 stage-only token 会报 `E403 E_STAGE_REQUIRED`）
 

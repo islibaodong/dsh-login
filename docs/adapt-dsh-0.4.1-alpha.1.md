@@ -1,6 +1,6 @@
 # dsh-login 0.3.37 — DSH 0.4.1-alpha.1 compatibility
 
-Checked on **2026-12-30**, rechecked **2026-12-31** (Asia/Shanghai). Release: `dsh-login@0.3.37`.
+Checked on **2026-12-30**, rechecked **2026-12-31** and **2027-01-01** (Asia/Shanghai). Release: `dsh-login@0.3.37`.
 
 ## 1. What changed upstream
 
@@ -63,7 +63,14 @@ The upgrade instructions and multi-user watch in both READMEs are updated. The s
 
 ## 5. 2026-12-31 scheduled recheck
 
-- **Upstream:** Rechecked upstream Git refs/releases and official npm packages at the scheduled run. No DSH release newer than `0.4.1-alpha.1` was found; the local `E:\code\deepseek-harness` checkout resolves to `7463577536fbf1a2fb484a0637d41454651ac917`. Wire surface, compatible seams, engines, and `dsh-login@0.3.37` are unchanged. No source or `dist/` change was needed.
+- **Upstream:** Rechecked upstream Git refs/releases and official npm packages at the scheduled run. No DSH release newer than `0.4.1-alpha.1` was found; the local `E:\code\deepseek-harness` checkout resolves to `e018ed8b99eca2bef24dcd5299146e4e9ab002c4`. Wire surface, compatible seams, engines, and `dsh-login@0.3.37` are unchanged. No source or `dist/` change was needed.
 - **Repeated validation (Node 24.22.3):** `npm test` passed **29 files / 400 tests**; legacy smoke passed **40/40**; `verify:imports`, `build`, and `assert:release` passed. Tracked `dist/` stayed unchanged.
 - **RBAC:** The section 3 verdict is unchanged. DSH still has no native local multi-user account store or human-role model. dsh-login remains binary admin/ordinary user with its shared policy seams; named roles and a role editor are feasible (estimated 2–3 dev-days) but were not added for this check.
 - **npm release:** The configured credential now works for the account (`npm whoami` → `islibaodong`) but is stage-only. Direct `npm publish` returned `E403 E_STAGE_REQUIRED`. The same watch had already staged `0.3.37` as public/`latest`: stage `20abde1d-3321-4f63-972c-8e28fa8b0593`, created `2026-12-31T04:00:26.267Z`, SHA-1 `f3b8f0daeb442ace7049f8bc918777b1b5c4278f`. Downloading and comparing the tarball matched all **42 files** byte-for-byte with the source tree. Approval with this token returned `E404`; the external registry still shows `latest=0.3.35` and the stage remains queued. Approval requires a maintainer with account 2FA at npm's Staged Packages page or an interactive `npm stage approve`; do not restage (`E409`). The stage is **not published** yet. Its immutable tarball predates this documentation correction and still carries the older blocked note; this repository's documentation is authoritative.
+
+## 6. 2027-01-01 scheduled recheck
+
+- **Upstream:** GitHub releases/tags and `git ls-remote` still show `dsh-v0.4.1-alpha.1` at `c66d0951286d8351e85186dc50d660ae2703ba4c`; remote `master` is the same commit (0 commits after the tag). Official npm still reports `latest=next=0.4.0-rc.2`, `alpha=0.4.1-alpha.1`, `stage=0.0.0-stage.1`, with no newer version. The local `E:\code\deepseek-harness` checkout is detached at `dsh-v0.4.0-alpha.1` (`e018ed8b99eca2bef24dcd5299146e4e9ab002c4`) — the 2026-12-31 entry's `7463577…` hash was not an object in the repo and is corrected here. Validation used the built `E:\code\deepseek-harness-wt-041a1` worktree at `dsh-v0.4.1-alpha.1` (`c66d0951`). No source, version, dependency or `dist/` change.
+- **Repeated validation (Node 24.22.3):** `npm test` passed **29 files / 400 tests**; legacy smoke passed **40/40**; `verify:imports`, `build`, and `assert:release` passed. `git diff --exit-code -- dist/` clean.
+- **RBAC:** The section 3 verdict is unchanged. DSH still has no native local multi-user account store or human-role model (`PrincipalMap` declares only `owner`; LiveShare `share-viewer` is experimental; `RemoteAccessRole` is a resource-action vocabulary). dsh-login remains binary admin/ordinary; arbitrary named roles and a role editor remain feasible (estimated 2–3 dev-days plus ~0.5–1 day per slot family) but were not added for this check.
+- **npm release:** Official `latest` is still `0.3.35`. Stage `20abde1d-3321-4f63-972c-8e28fa8b0593` for `0.3.37` remains `staged`. A fresh approval attempt with the supplied stage-only token again returned `E404`; the stage status and registry tags did not change. A maintainer with account 2FA must approve it in npm's Staged Packages UI (or interactively with `npm stage approve`); do not restage (`E409`). The stage is **not published** yet.
