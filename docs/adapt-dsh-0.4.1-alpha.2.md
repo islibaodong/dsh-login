@@ -88,10 +88,21 @@ Cordis `4.3.1-alpha.3` 把 `Fiber` 变成 thenable：await 一个 plugin 返回�
   client bundle 一并提交（`dist/client.js` 未变）。
 - `package.json` / `package-lock.json` 版本均为 `0.3.38`。
 
-## 6. 发布状态
+## 6. 发布与验证记录（2027-01-02）
 
-`0.3.38` 为本次适配的 release commit，附 `v0.3.38` tag。npm 官方 registry 的 `latest`
-仍以发布后的状态为准。凭据位于被忽略的 `.env` 的 `NPM_ACCESS_TOKENS`，是 stage-only
-权限；不会打印或提交。npm 暂存/批准记录见仓库根 README 的 npm 说明与
-[`PUBLISHING.md`](PUBLISHING.md)。仅 stage 成功不等于已发布，必须由可完成维护者 2FA 的人在
-npm 批准后才更新官方 `latest`。
+- **源码与 CI：** 发布提交为 `a268e685fdccf595e9fdc12bf7c01b0517136694`，附注 tag
+  `v0.3.38`；`origin/master` 与 tag 均已推送。GitHub Actions
+  [run 53247414129](https://github.com/islibaodong/dsh-login/actions/runs/53247414129)
+  的 `test (24.x)` 与 `test (24.22.3)` 两个任务全部通过。
+- **npm 暂存：** 使用 `.env` 中被忽略的 `NPM_ACCESS_TOKENS`（仅写入仓库外临时 npmrc，
+  用后删除）提交 `npm stage publish`。官方公开、`latest` tag 的 `0.3.38` stage 为
+  `d75bebad-9a7b-45a6-bb3f-1a2b7444bb72`，创建于 `2027-01-02T04:21:45.813Z`；校验完成后
+  状态为 `staged`，SHA-1 为 `75c8617ba99c2798bcc5a8238cb4a2835a363895`。已从官方队列下载
+  tarball（373,816 字节），核对 SHA-1 并把解包的 42 个文件与 release commit 逐字节比较，
+  全部一致。该不可变 tarball 封存于 `a268e68`，不包含其后的本文档补记。
+- **尚未发布：** 提供的 token 是 stage-only；对上述 stage 执行 `npm stage approve` 返回
+  `E404`（exit 1），stage 仍为 `staged`，官方 `dist-tags.latest` 仍为 `0.3.35`。旧的
+  `0.3.37` stage `20abde1d-3321-4f63-972c-8e28fa8b0593` 也仍在队列中，应批准的是
+  `0.3.38`。只有具备维护权限并能完成 2FA 的人在 npm Staged Packages 中批准，官方
+  `latest` 与 tarball 才会更新；不要重复暂存（`E409`），也不要把源码 tag 当成已发布的
+  npm 版本。
