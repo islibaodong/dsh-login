@@ -1,4 +1,4 @@
-# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2026-12-30 — see the log at the end)
+# Role-based whole-UI gating — evaluation (2026-11-10; re-verified through 2027-01-02 — see the log at the end)
 
 **Status: binary whole-UI gate shipped (admin vs ordinary, `uiRoleGate`);
 arbitrary named roles evaluated, not implemented.** Upstream DSH still exposes no
@@ -1116,3 +1116,36 @@ the built `E:\code\deepseek-harness-wt-041a1` worktree at `dsh-v0.4.1-alpha.1`. 
   This recheck made no source or version change. The npm publication state (stage still `staged`,
   approval retry still `E404`, official `latest=0.3.35`) is tracked in
   [`adapt-dsh-0.4.1-alpha.1.md`](adapt-dsh-0.4.1-alpha.1.md) §6.
+
+### 2027-01-02 — DSH `0.4.1-alpha.2`: new operations, still no native roles (dsh-login `0.3.38`)
+
+Trigger: scheduled watch `0 12 * * *` Asia/Shanghai, 2027-01-02. Upstream released
+`dsh-v0.4.1-alpha.2` (`361c7c02f1cdfd9afb63042cbbdf7f909d127754`), and official npm
+`alpha` moved to `0.4.1-alpha.2`; this required an adaptation rather than a no-change
+recheck. Validation used the built `E:\code\deepseek-harness-wt-041a2` worktree.
+
+- **Still no native local multi-user accounts or human-role model.** Base `PrincipalMap`
+  still declares only `owner` (`packages/typert/protocol/src/types.ts:455-458`);
+  experimental LiveShare `share-viewer` is a sharing principal, not a local user role.
+  `remoteAccess.registerPolicy` still excludes `owner` and short-circuits it in `allows()`;
+  `RemoteAccessRole` remains resource-action policy. `accountNotifications.*` is still
+  process-level Platform-account plumbing, not per-local-user authorization.
+- **New wire operations are scoped ordinary-user actions, not multi-user features.**
+  The surface is **348 = 161 user / 186 admin / 1 host-internal** (+3 / −1):
+  `sidechat.deleteUnused` replaces `sidechat.archiveUnused` (the alpha.1 spelling is a
+  narrow legacy alias); `workspace.deleteSession` deletes a Session and its owned
+  descendants; `workspaceFiles.writeBytes` saves an editor file under the guarded
+  `workspaceFileScopeId`. Dispatch ownership checks cover the request `sessionId` /
+  `workspaceFileScopeId`; new tests cover own calls reaching the host and foreign-id calls
+  denied before dispatch. `writeBytes` adds no new class of single-file host access beyond
+  the existing `readBytes` and `terminal.*`; it does not grant access to another user.
+- **Whole-UI RBAC assessment unchanged.** The shipped gate is still binary admin/ordinary,
+  driven across page/boot filtering, bridge/dispatch checks, raw routes and capabilities.
+  Arbitrary named roles and a role editor remain feasible purely in dsh-login at
+  per-bundle granularity, about **2–3 developer-days**, plus **~0.5–1 day per slot family**
+  for finer in-bundle hiding. No speculative role system was added in this watch.
+- **Verification on Node 24.22.3:** **29 files / 402 tests**, legacy smoke **40/40**,
+  `verify:imports`, `build` and `assert:release` passed, including the live-registry
+  cross-check against alpha.2. The adaptation and full RBAC evidence are recorded in
+  [`adapt-dsh-0.4.1-alpha.2.md`](adapt-dsh-0.4.1-alpha.2.md); npm state is tracked in
+  `README.md` and [`PUBLISHING.md`](PUBLISHING.md).

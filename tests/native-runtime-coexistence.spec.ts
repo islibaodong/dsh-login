@@ -93,7 +93,11 @@ async function bootNative(): Promise<BootResult> {
   const sentinelWebApp = { getAdvertisedUrl: () => `http://127.0.0.1:${String(context!.webServer.port)}` }
   context.provide('webApp', sentinelWebApp)
 
-  const loginFiber = await context.plugin(DshLogin, {
+  // Cordis 4.3.1-alpha.3 makes a Fiber thenable: awaiting it resolves to the
+  // plugin instance (or undefined for an object-shaped plugin), not the Fiber.
+  // Keep the Fiber while awaiting activation so this test can later exercise
+  // its real dispose() path.
+  const loginFiber = context.plugin(DshLogin, {
     password: 'DSH_LOGIN_PASSWORD',
     distIndex: '',
     dataDir: join(root, 'data'),
@@ -103,6 +107,7 @@ async function bootNative(): Promise<BootResult> {
     uiRoleGate: true,
     defaultWorkspace: false,
   })
+  await loginFiber
 
   return {
     ctx: context,

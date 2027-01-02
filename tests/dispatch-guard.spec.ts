@@ -456,6 +456,28 @@ describe('dispatch guard regression coverage (issue #11)', () => {
     expect(await events('s-bob', 's-child-b')).toEqual(deniedRpc())
   })
 
+  it('ownership-checks the 0.4.1-alpha.2 save, session-delete and sidechat-cleanup methods before dispatch', async () => {
+    const h = harness()
+    const { token } = h.store.create('alice', false)
+    const peer = h.admit(fakeRequest(`dsh-auth-v1=valid; ${buildCookieHeader(token, 3600)}`)).peer
+    h.ownership.record('s-alice', 'alice')
+    h.ownership.record('s-bob', 'bob')
+    const invocations: Array<{ endpoint: string; argsFor: (sessionId: string) => unknown }> = [
+      { endpoint: 'workspaceFiles/writeBytes', argsFor: sessionId => ({ sessionId, location: { path: 'E:/notes/a.txt', hostId: 'h-1' }, data: 'aGVsbG8=' }) },
+      { endpoint: 'workspace/deleteSession', argsFor: sessionId => ({ sessionId }) },
+      { endpoint: 'sidechat/deleteUnused', argsFor: sessionId => ({ sessionId }) },
+      // alpha.1 remains inside engines.dsh; its former name stays classified.
+      { endpoint: 'sidechat/archiveUnused', argsFor: sessionId => ({ sessionId }) },
+    ]
+    for (const { endpoint, argsFor } of invocations) {
+      const own = await h.gateway.dispatchRpc(endpoint, { args: argsFor('s-alice') }, new AbortController().signal, peer)
+      expect(own, `${endpoint} admits its owner`).toEqual({ ok: true, value: null })
+      const foreign = await h.gateway.dispatchRpc(endpoint, { args: argsFor('s-bob') }, new AbortController().signal, peer)
+      expect(foreign, `${endpoint} denies another user's Session`).toEqual(deniedRpc())
+    }
+    expect(calls(h).dispatchCalls).toHaveLength(4)
+  })
+
   it('collectIds reads scalar and nested id values', () => {
     expect(collectIds('s1')).toEqual(['s1'])
     expect(collectIds({ sessionId: 's1' })).toEqual(['s1'])
@@ -578,6 +600,7 @@ describe('session.searchStream filtering (DSH 0.4.0-rc.1)', () => {
       u1()
     }
   })
+
 })
 
 describe('broadcast stream & $events isolation (session.control, sessionStatus.follow, $events)', () => {

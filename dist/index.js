@@ -1590,11 +1590,12 @@ function buildClearCookieHeader() {
 }
 
 // src/lib/api-filter.ts
-var WIRE_SURFACE_DSH_VERSION = "0.4.1-alpha.1";
+var WIRE_SURFACE_DSH_VERSION = "0.4.1-alpha.2";
 var LEGACY_WIRE_ALIASES = /* @__PURE__ */ new Map([
   ["account.getNotificationContent", "accountNotifications.getNotificationContent"],
   ["account.getNotifications", "accountNotifications.getNotifications"],
-  ["account.reportNotificationEvent", "accountNotifications.reportNotificationEvent"]
+  ["account.reportNotificationEvent", "accountNotifications.reportNotificationEvent"],
+  ["sidechat.archiveUnused", "sidechat.deleteUnused"]
 ]);
 function canonicalWireMethod(method) {
   return LEGACY_WIRE_ALIASES.get(method) ?? method;
@@ -1636,10 +1637,12 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // ── sidechat: fork a side conversation from the caller's own Session ───────
   // 0.2.3-alpha.4: `fork(sessionId)` forks the named source into a child that
   // joins the source's Workspace; the Session id is Gateway-resolved and the
-  // dispatch guard ownership-checks it. 0.3.0-alpha.1 adds `archiveUnused`
-  // (`SidechatArchiveUnusedRequest { sessionId }`): the Host archives the
-  // source Session's unused side conversation, i.e. the caller's own Session.
-  "sidechat.archiveUnused",
+  // dispatch guard ownership-checks it. 0.3.0-alpha.1 added `archiveUnused`;
+  // 0.4.1-alpha.2 replaces it with `deleteUnused` ({ sessionId }): the Host
+  // permanently deletes a still-unused side conversation addressed by its own
+  // Session id. The ownership guard checks that id; the legacy alias above
+  // keeps the alpha.1 spelling working.
+  "sidechat.deleteUnused",
   "sidechat.fork",
   // ── workspace: the sidebar tree (read + the user's own mutations) ─────────
   // `follow` is the tree snapshot stream (the old `workspace.list`); every
@@ -1654,6 +1657,10 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "workspace.rename",
   "workspace.unarchiveSession",
   "workspace.unpinSession",
+  // 0.4.1-alpha.2: delete the caller's own Session together with its subagents
+  // and side conversations. The request carries the root `sessionId`; the
+  // dispatch guard checks it before the Host cascades to descendants.
+  "workspace.deleteSession",
   // 0.2.3-alpha.4 adds the bulk archive for one Workspace. The guard
   // ownership-checks `workspaceId` (dsh-login records it on `workspace.create`),
   // and workspaces are per-user in this deployment, so this stays user-side.
@@ -1812,9 +1819,12 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   // The gateway always allows it and it answers with only the caller's own
   // grants, so admitting it keeps the mount silent on every page load.
   "remoteAccess.follow",
-  // ── document preview: read-only Files surface + Office rendering kit ───────
+  // ── Files surface: preview/read/search/edit + Office rendering kit ─────────
   // Each call carries the scoped session identity (workspaceFileScopeId),
-  // resolved and ownership-checked by the Gateway. No write method is exposed.
+  // resolved and ownership-checked by the Gateway. 0.4.1-alpha.2 adds the
+  // editor save path `writeBytes`; like `readBytes`/`terminal.*`, its
+  // single-file host access can use an absolute path outside the workspace
+  // root, so the scope id — not path confinement — is the ownership boundary.
   // 0.2.2-rc.2 renames `officeToPdf` → `officeKit` (same two methods, same
   // `workspaceFileScopeId` scope).
   "workspaceFiles.changes",
@@ -1823,6 +1833,7 @@ var USER_ALLOWED = /* @__PURE__ */ new Set([
   "workspaceFiles.readBytes",
   "workspaceFiles.search",
   "workspaceFiles.stat",
+  "workspaceFiles.writeBytes",
   "officeKit.generation",
   "officeKit.render",
   // ── speech: per-user dictation preferences + transcription ────────────────

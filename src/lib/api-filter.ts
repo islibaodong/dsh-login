@@ -157,6 +157,21 @@
  * its `accountNotifications.*` equivalent below. WIRE_SURFACE itself remains
  * the exact 346-method snapshot of the newest pinned release.
  *
+ * 0.4.1-alpha.2 moves the wire by +3 / −1 to 348 methods:
+ * `sidechat.archiveUnused` is replaced by `sidechat.deleteUnused` (same
+ * Session-scoped cleanup of an unused side conversation; the old operation
+ * archived, the new one permanently deletes only when the Host still finds it
+ * unused); `workspace.deleteSession` permanently deletes the caller's Session
+ * together with its subagent and side-conversation descendants (the request's
+ * `sessionId` is ownership-checked); and `workspaceFiles.writeBytes` is the
+ * editor's save path for a text file on a host authorized by the caller's
+ * Session `workspaceFileScopeId`. All three are user-side. `writeBytes` adds
+ * no new host authority: like the already admitted `readBytes` and
+ * `terminal.*`, single-file access may name an absolute path on the authorized
+ * host rather than staying inside the workspace root; the scope id is still
+ * guarded, and directory listing/search/changes remain root-confined upstream.
+ * The result is **161 user / 186 admin / 1 host-internal** = 348.
+ *
  * `USER_ALLOWED ∪ ADMIN_ONLY_METHODS ∪ HOST_INTERNAL_METHODS` must equal the
  * registry exactly. tests/wire-surface.spec.ts enforces that against the
  * vendored snapshot (tests/fixtures/wire-surface.json) and, when a harness
@@ -167,19 +182,20 @@
 export interface AuthUser { username: string; isAdmin: boolean }
 
 /** DSH release the snapshots in this file were transcribed from. */
-export const WIRE_SURFACE_DSH_VERSION = '0.4.1-alpha.1'
+export const WIRE_SURFACE_DSH_VERSION = '0.4.1-alpha.2'
 
 /**
- * Names that the previous wire generation (`0.4.0-rc.1` / `0.4.0-rc.2`)
- * served, mapped to their current spelling in `ADMIN_ONLY_METHODS`. This is a
- * narrow compatibility alias, not part of the exact newest-generation
- * snapshot: those legacy methods still exist on hosts admitted by our
- * `engines.dsh`, and must classify as known admin methods there.
+ * Names that previous supported wire generations served, mapped to their
+ * current spelling. This is a narrow compatibility alias, not part of the
+ * exact newest-generation snapshot: those legacy methods still exist on hosts
+ * admitted by our `engines.dsh`. The rc.x account notifications must stay
+ * admin-only; the alpha.1 sidechat cleanup must stay available to its owner.
  */
 const LEGACY_WIRE_ALIASES: ReadonlyMap<string, string> = new Map([
   ['account.getNotificationContent', 'accountNotifications.getNotificationContent'],
   ['account.getNotifications', 'accountNotifications.getNotifications'],
   ['account.reportNotificationEvent', 'accountNotifications.reportNotificationEvent'],
+  ['sidechat.archiveUnused', 'sidechat.deleteUnused'],
 ])
 
 /** Resolve a wire spelling from either the current or the rc.2 generation. */
@@ -227,10 +243,12 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // ── sidechat: fork a side conversation from the caller's own Session ───────
   // 0.2.3-alpha.4: `fork(sessionId)` forks the named source into a child that
   // joins the source's Workspace; the Session id is Gateway-resolved and the
-  // dispatch guard ownership-checks it. 0.3.0-alpha.1 adds `archiveUnused`
-  // (`SidechatArchiveUnusedRequest { sessionId }`): the Host archives the
-  // source Session's unused side conversation, i.e. the caller's own Session.
-  'sidechat.archiveUnused', 'sidechat.fork',
+  // dispatch guard ownership-checks it. 0.3.0-alpha.1 added `archiveUnused`;
+  // 0.4.1-alpha.2 replaces it with `deleteUnused` ({ sessionId }): the Host
+  // permanently deletes a still-unused side conversation addressed by its own
+  // Session id. The ownership guard checks that id; the legacy alias above
+  // keeps the alpha.1 spelling working.
+  'sidechat.deleteUnused', 'sidechat.fork',
   // ── workspace: the sidebar tree (read + the user's own mutations) ─────────
   // `follow` is the tree snapshot stream (the old `workspace.list`); every
   // mutation carries ids the guard ownership-checks.
@@ -238,6 +256,10 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   'workspace.follow', 'workspace.insertBefore', 'workspace.insertSessionBefore',
   'workspace.pinSession', 'workspace.rename', 'workspace.unarchiveSession',
   'workspace.unpinSession',
+  // 0.4.1-alpha.2: delete the caller's own Session together with its subagents
+  // and side conversations. The request carries the root `sessionId`; the
+  // dispatch guard checks it before the Host cascades to descendants.
+  'workspace.deleteSession',
   // 0.2.3-alpha.4 adds the bulk archive for one Workspace. The guard
   // ownership-checks `workspaceId` (dsh-login records it on `workspace.create`),
   // and workspaces are per-user in this deployment, so this stays user-side.
@@ -358,13 +380,17 @@ export const USER_ALLOWED: ReadonlySet<string> = new Set([
   // The gateway always allows it and it answers with only the caller's own
   // grants, so admitting it keeps the mount silent on every page load.
   'remoteAccess.follow',
-  // ── document preview: read-only Files surface + Office rendering kit ───────
+  // ── Files surface: preview/read/search/edit + Office rendering kit ─────────
   // Each call carries the scoped session identity (workspaceFileScopeId),
-  // resolved and ownership-checked by the Gateway. No write method is exposed.
+  // resolved and ownership-checked by the Gateway. 0.4.1-alpha.2 adds the
+  // editor save path `writeBytes`; like `readBytes`/`terminal.*`, its
+  // single-file host access can use an absolute path outside the workspace
+  // root, so the scope id — not path confinement — is the ownership boundary.
   // 0.2.2-rc.2 renames `officeToPdf` → `officeKit` (same two methods, same
   // `workspaceFileScopeId` scope).
   'workspaceFiles.changes', 'workspaceFiles.list', 'workspaceFiles.read',
   'workspaceFiles.readBytes', 'workspaceFiles.search', 'workspaceFiles.stat',
+  'workspaceFiles.writeBytes',
   'officeKit.generation', 'officeKit.render',
   // ── speech: per-user dictation preferences + transcription ────────────────
   // `configure` persists the caller's own recognizer settings.

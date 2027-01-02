@@ -71,7 +71,7 @@ describe('wire surface classification', () => {
   it('keeps the bucket sizes deliberate', () => {
     // A silent shrink here means a user feature was demoted without a test
     // change; a silent growth means the admin boundary moved.
-    expect(USER_ALLOWED.size).toBe(159)
+    expect(USER_ALLOWED.size).toBe(161)
     expect(ADMIN_ONLY_METHODS.size).toBe(186)
     expect(HOST_INTERNAL_METHODS.size).toBe(1)
   })
@@ -84,12 +84,12 @@ describe('wire surface classification', () => {
   })
 
   it('pins the 0.4.1-alpha.1 accountNotifications namespace and admits the legacy names as admin-only', () => {
-    expect(WIRE_SURFACE_DSH_VERSION).toBe('0.4.1-alpha.1')
+    expect(WIRE_SURFACE_DSH_VERSION).toBe('0.4.1-alpha.2')
     const operations = ['getNotificationContent', 'getNotifications', 'reportNotificationEvent']
     for (const operation of operations) {
       const current = `accountNotifications.${operation}`
       const legacy = `account.${operation}`
-      expect(WIRE_SURFACE.has(current), `${current} is in the alpha.1 snapshot`).toBe(true)
+      expect(WIRE_SURFACE.has(current), `${current} is in the current snapshot`).toBe(true)
       expect(classifyWireMethod(current), `${current} stays admin-only`).toBe('admin')
       expect(isUserAllowed(current), `${current} must not reach ordinary users`).toBe(false)
       // rc.1 and rc.2 are still inside engines.dsh; their wire names must
@@ -105,7 +105,7 @@ describe('wire surface classification', () => {
     const checkout = liveCheckout()
     if (checkout === undefined) {
       // No checkout on this machine: the vendored snapshot is the authority.
-      expect(snapshotMethods.length).toBe(346)
+      expect(snapshotMethods.length).toBe(348)
       return
     }
     let checkoutVersion: unknown
@@ -135,6 +135,20 @@ describe('wire surface classification', () => {
     const vanished = snapshotMethods.filter(m => !live.includes(m)).sort()
     expect(unclassified).toEqual([])
     expect(vanished).toEqual([])
+  })
+
+  it('classifies the 0.4.1-alpha.2 session-delete, sidechat-cleanup and file-save additions as user-side', () => {
+    for (const method of ['workspace.deleteSession', 'sidechat.deleteUnused', 'workspaceFiles.writeBytes']) {
+      expect(WIRE_SURFACE.has(method), `${method} is in the alpha.2 snapshot`).toBe(true)
+      expect(classifyWireMethod(method), `${method} is user-scoped`).toBe('user')
+      expect(isUserAllowed(method)).toBe(true)
+    }
+    // alpha.1 hosts are still inside engines.dsh: classification-only alias
+    // preserves their older sidechat spelling without adding it to the snapshot.
+    expect(WIRE_SURFACE.has('sidechat.archiveUnused')).toBe(false)
+    expect(isKnownWireMethod('sidechat.archiveUnused')).toBe(true)
+    expect(isUserAllowed('sidechat.archiveUnused')).toBe(true)
+    expect(classifyWireMethod('sidechat.archiveUnused')).toBe('user')
   })
 
   it('grants every method issue #4 reported as denied', () => {
